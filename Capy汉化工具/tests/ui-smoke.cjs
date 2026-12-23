@@ -16,7 +16,7 @@ const args = process.argv.slice(2);
 const outArgIdx = args.indexOf('--out');
 const OUT_DIR = outArgIdx >= 0 && args[outArgIdx + 1]
   ? path.resolve(args[outArgIdx + 1])
-  : path.join(os.homedir(), '.capy', 'artifacts', 'captain-captain-s1yfrk', 'renders', 'CAPY-6');
+  : path.join(os.homedir(), '.capy', 'artifacts', 'captain-captain-s1yfrk', 'renders', 'CAPY-11');
 const TMP = fs.mkdtempSync(path.join(os.tmpdir(), 'capy-zh-smoke-'));
 const EXPORT_DIR = path.join(TMP, 'exports');
 const SAMPLE_CSV = path.join(TMP, 'import-sample.csv');
