@@ -26,9 +26,10 @@ function buildRuntimeSource(dict, rules, meta) {
   if (/<\/script/i.test(tpl)) {
     throw new Error('中文运行时模板中含有 </script，无法安全内联');
   }
-  const runtimeMeta = Object.assign({}, meta, { version: RUNTIME_VERSION });
+  // meta 原样嵌入（调用方的 entries / rules / generatedAt 必须逐字进入产物）；
+  // 运行时自身的版本以模板 START 标记为准，见上面的一致性校验与 window.__capyZh.version。
   return tpl
-    .replace('/*__META__*/{}', () => JSON.stringify(runtimeMeta))
+    .replace('/*__META__*/{}', () => JSON.stringify(meta))
     .replace('/*__DICT__*/{}', () => JSON.stringify(dict))
     .replace('/*__RULES__*/[]', () => JSON.stringify(rules));
 }

@@ -580,7 +580,7 @@ class CapyLocalizer {
     emit({ step: 'build', percent: 48, message: '正在生成中文运行时与词典…' });
     const dict = this.dictionary.effectiveDictionary();
     const rules = this.dictionary.base.rules || [];
-    const meta = { version: '1.0.0', entries: Object.keys(dict).length, rules: rules.length, generatedAt: this.deps.now() };
+    const meta = { version: runtime.RUNTIME_VERSION, entries: Object.keys(dict).length, rules: rules.length, generatedAt: this.deps.now() };
     const runtimeSource = runtime.buildRuntimeSource(dict, rules, meta);
     const next = original.replace(/\s*$/, '\n') + '\n' + runtimeSource + '\n';
     const patchedHash = sha256(Buffer.from(next, 'utf8'));
