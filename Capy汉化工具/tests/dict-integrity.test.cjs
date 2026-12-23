@@ -1,0 +1,210 @@
+'use strict';
+// 词典体检：scripts/dict/check-dict.cjs 的规则本身，以及它在当前真实词典上的结论。
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const { spawnSync } = require('node:child_process');
+
+const checker = require('../scripts/dict/check-dict.cjs');
+const BASE = require('../src/dict/zh-CN.json');
+
+const SCRIPT = path.join(__dirname, '..', 'scripts', 'dict', 'check-dict.cjs');
+const ENTRY_RE = /[\u4e00-\u9fff]/;
+
+function tmpDir(t) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'capyzh-integrity-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  return dir;
+}
+
+function writeJson(file, data) {
+  fs.writeFileSync(file, JSON.stringify(data, null, 2), 'utf8');
+  return file;
+}
+
+function rulesOf(result) {
+  return new Set(result.errors.map((e) => e.rule));
+}
+
+test('当前词典通过体检：无未登记错误，统计在阈值内', () => {
+  const result = checker.runChecks(checker.DEFAULT_PATHS);
+  assert.deepEqual(result.errors, [], `体检不通过：${JSON.stringify(result.errors.slice(0, 5))}`);
+  assert.deepEqual(result.overThreshold, []);
+  assert.equal(result.ok, true);
+  assert.equal(result.fatal, null);
+
+  const s = result.stats;
+  assert.equal(s.total, Object.keys(BASE.dict).length);
+  assert.equal(s.manual + s.machine, s.total);
+  assert.equal(s.manual, BASE.meta.manualKeys.length);
+  assert.equal(s.rules, BASE.rules.length);
+  assert.equal(s.stale, 0);
+  assert.ok(s.manualRatio > 0 && s.manualRatio < 1);
+});
+
+test('真实词典逐条复核：术语、品牌、空白、换行、规则都干净', () => {
+  const knownKeys = new Set(checker.KNOWN_ISSUES.map((b) => b.key));
+  for (const [key, value] of Object.entries(BASE.dict)) {
+    assert.equal(typeof value, 'string', `译文不是字符串：${key}`);
+    assert.ok(key.trim(), `键为空：${JSON.stringify(key)}`);
+    assert.equal(key, key.trim(), `键首尾有空白：${JSON.stringify(key)}`);
+    assert.ok(value.trim(), `译文为空：${key}`);
+    assert.equal(
+      (key.match(/\n/g) || []).length,
+      (value.match(/\n/g) || []).length,
+      `换行数不一致：${key}`
+    );
+    for (const term of checker.BANNED_TERMS) {
+      assert.equal(value.includes(term.word), false, `违禁术语「${term.word}」出现在「${key}」`);
+    }
+    // 品牌汉化问题允许存在于已登记的已知问题里，其余条目必须干净
+    if (!knownKeys.has(key)) {
+      for (const alias of checker.BRAND_ALIASES) {
+        assert.equal(value.includes(alias.alias), false, `品牌被汉化成「${alias.alias}」：${key}`);
+      }
+    }
+  }
+
+  for (const rule of BASE.rules) {
+    assert.equal(Array.isArray(rule), true);
+    assert.equal(rule.length >= 3, true);
+    assert.doesNotThrow(() => new RegExp(rule[0], rule[1] || ''), `规则编译失败：${rule[0]}`);
+    assert.ok(rule[2].trim(), `规则替换串为空：${rule[0]}`);
+    for (const term of checker.BANNED_TERMS) {
+      assert.equal(rule[2].includes(term.word), false, `规则替换串出现「${term.word}」：${rule[0]}`);
+    }
+  }
+
+  // 译文必须真的含中文（与原文完全相同、且不是品牌保留项的已由体检器单独统计）
+  const all = Object.entries(BASE.dict);
+  const translated = all.filter(([k, v]) => v !== k);
+  assert.ok(translated.length / all.length > 0.95, '人工+机翻覆盖率过低');
+  const withoutCjk = translated.filter(([, v]) => !ENTRY_RE.test(v));
+  assert.ok(withoutCjk.length / all.length < 0.01, `译文不含中文的条目过多：${JSON.stringify(withoutCjk.slice(0, 5))}`);
+});
+
+test('脚本与人工词典不含重复键', () => {
+  const files = ['src/dict/zh-CN.json', 'scripts/dict/rules.json'];
+  for (const rel of files) {
+    const raw = fs.readFileSync(path.join(__dirname, '..', rel), 'utf8');
+    assert.deepEqual(checker.findDuplicateKeys(raw), [], `${rel} 存在重复键`);
+  }
+});
+
+test('findDuplicateKeys 只抓同一对象内的重复键', () => {
+  const dups = checker.findDuplicateKeys('{"a":1,"a":2,"b":{"c":1,"c":2},"d":[ "x", "x" ]}');
+  assert.deepEqual(dups.sort(), ['a', 'c']);
+
+  assert.deepEqual(checker.findDuplicateKeys('{"a":1,"b":2}'), []);
+  // 数组里重复的字符串不是键
+  assert.deepEqual(checker.findDuplicateKeys('["dup","dup"]'), []);
+  // 不同对象里同名键不算冲突
+  assert.deepEqual(checker.findDuplicateKeys('{"o1":{"k":1},"o2":{"k":2}}'), []);
+  // 带转义的键也能正确识别
+  assert.deepEqual(checker.findDuplicateKeys('{"a\\"b":1,"a\\"b":2}'), ['a"b']);
+});
+
+test('mixedAnomaly 只报告原文里没有的拉丁词', () => {
+  assert.deepEqual(checker.mixedAnomaly('New thread', '新建会话'), []);
+  assert.deepEqual(checker.mixedAnomaly('Open in VS Code', '在 VS Code 中打开'), []);
+  assert.deepEqual(checker.mixedAnomaly('Open project', '打开 GitHub 项目'), [], '品牌白名单内的拉丁词不算异常');
+  assert.deepEqual(checker.mixedAnomaly('Open project', '打开 Phabricator 项目'), ['Phabricator']);
+  // 纯缩写与型号不参与统计
+  assert.deepEqual(checker.mixedAnomaly('Model list', '模型列表 API'), []);
+});
+
+test('体检器能在人造坏数据上抓到每一类问题', (t) => {
+  const dir = tmpDir(t);
+  const dictFile = path.join(dir, 'zh-CN.json');
+  const rulesFile = path.join(dir, 'rules.json');
+  const manualFile = path.join(dir, 'manual-core.json');
+
+  const brokenDict = {
+    meta: { entries: 9, rules: 1, manualEntries: 2, manualKeys: ['New thread', 'Only in manual'] },
+    rules: [['^Search (.+)$', '', '搜索 $1']],
+    dict: {
+      'New thread': '新建会话',
+      'Only in built': '只在构建产物里',
+      'Thread list': '线程列表',
+      'Slack': '松弛',
+      'Qwen': '奎文',
+      'Empty value': '',
+      'Trailing key ': '尾部空格的键',
+      'Multi\nline': '单行译文',
+      'Spaced value': '  前后有空白  '
+    }
+  };
+  // 手工写入一份带重复键的 JSON（JSON.parse 会静默保留最后一个，所以必须靠文本扫描）
+  const raw = JSON.stringify(brokenDict, null, 2).replace(
+    '"Spaced value": "  前后有空白  "',
+    '"Spaced value": "  前后有空白  ",\n    "Spaced value": "重复键"'
+  );
+  fs.writeFileSync(dictFile, raw, 'utf8');
+  writeJson(rulesFile, [['^(unclosed$', '', '替换串']]);
+  writeJson(manualFile, { 'New thread': '新建会话', 'Only in manual': '只写在人工源里' });
+
+  const result = checker.runChecks(
+    { dict: dictFile, rules: rulesFile, manual: [manualFile], mtCache: null },
+    { baseline: [] }
+  );
+
+  assert.equal(result.ok, false);
+  const rules = rulesOf(result);
+  for (const expected of [
+    'banned-term',
+    'brand-alias',
+    'brand-latin',
+    'empty-value',
+    'key-whitespace',
+    'value-whitespace',
+    'value-newline',
+    'duplicate-key',
+    'stale-build',
+    'rule-pattern'
+  ]) {
+    assert.ok(rules.has(expected), `体检器没有抓到 ${expected}，实际：${[...rules].join(',')}`);
+  }
+
+  // 每个坏键都能被指出来
+  const flaggedKeys = new Set(result.errors.map((e) => e.key));
+  for (const key of ['Thread list', 'Slack', 'Qwen', 'Empty value', 'Trailing key ', 'Multi\nline']) {
+    assert.ok(flaggedKeys.has(key), `没有指出坏键：${JSON.stringify(key)}`);
+  }
+  assert.ok(flaggedKeys.has('Only in manual'), '人工源里新增但未构建的键应被指出');
+  assert.ok(flaggedKeys.has('Trailing key '), '重复键应被指出');
+  assert.ok(flaggedKeys.has('Spaced value'), '译文首尾空白应被指出');
+});
+
+test('登记过的已知问题在严格模式下判失败、常规模式下只提示', () => {
+  assert.ok(checker.KNOWN_ISSUES.length > 0, '当前词典仍有已知问题，基线不应为空');
+  const normal = checker.runChecks(checker.DEFAULT_PATHS);
+  const strict = checker.runChecks(checker.DEFAULT_PATHS, { strict: true });
+  assert.equal(normal.ok, true);
+  assert.ok(normal.baselined.length >= checker.KNOWN_ISSUES.length - 3);
+  assert.equal(strict.ok, false, '--strict 模式应把已知问题算作失败');
+  assert.ok(strict.strictFailures.length > 0);
+});
+
+test('体检报告是人类可读的表格且带结论文本', () => {
+  const report = checker.formatReport(checker.runChecks(checker.DEFAULT_PATHS));
+  assert.match(report, /词典体检报告/);
+  assert.match(report, /总条目\s+\d+/);
+  assert.match(report, /人工 \/ 机翻\s+\d+ \/ \d+/);
+  assert.match(report, /疑似未翻译/);
+  assert.match(report, /结论：PASS/);
+});
+
+test('命令行入口在真实词典上退出码为 0', () => {
+  const run = spawnSync(process.execPath, [SCRIPT], { encoding: 'utf8' });
+  assert.equal(run.status, 0, run.stderr || run.stdout);
+  assert.match(run.stdout, /结论：PASS/);
+
+  const strict = spawnSync(process.execPath, [SCRIPT, '--strict'], { encoding: 'utf8' });
+  assert.equal(strict.status, 1, '严格模式下当前词典应判失败（已知问题尚未修完）');
+
+  const json = spawnSync(process.execPath, [SCRIPT, '--json'], { encoding: 'utf8' });
+  assert.equal(json.status, 0);
+  assert.equal(JSON.parse(json.stdout).ok, true);
+});
