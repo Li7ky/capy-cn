@@ -1,4 +1,4 @@
-// Generate PNG + ICO icons from src/renderer/logo.svg
+// Generate PNG + ICO icons from src/renderer/logo.png
 const fs = require('fs');
 const path = require('path');
 const sharp = require('sharp');
@@ -6,11 +6,11 @@ const pngToIco = require('png-to-ico');
 
 (async () => {
   const root = path.join(__dirname, '..');
-  const svg = fs.readFileSync(path.join(root, 'src', 'renderer', 'logo.svg'));
+  const srcPng = path.join(root, 'src', 'renderer', 'logo.png');
   const outDir = path.join(root, 'src', 'assets');
   fs.mkdirSync(outDir, { recursive: true });
   const png512 = path.join(outDir, 'icon.png');
-  await sharp(svg, { density: 384 }).resize(512, 512).png().toFile(png512);
+  await sharp(srcPng).resize(512, 512).png().toFile(png512);
   const sizes = [256, 128, 64, 48, 32, 16];
   const pngPaths = [];
   for (const s of sizes) {

@@ -126,7 +126,7 @@ capy汉化/
    │  │  └─ runtime.cjs              把词典注入运行时模板
    │  ├─ runtime/translator.template.js  注入到 Capy 的中文运行时（DOM 翻译器）
    │  ├─ dict/zh-CN.json             构建产物：词条 + 规则 + 元数据
-   │  ├─ renderer/                   index.html / styles.css / app.js / logo.svg
+   │  ├─ renderer/                   index.html / styles.css / app.js / logo.png
    │  └─ assets/                     icon.png / icon.ico
    └─ scripts/
       ├─ dict/manual-core.json      人工精校核心词典
@@ -135,7 +135,7 @@ capy汉化/
       ├─ dict/rules.json            动态匹配规则
       ├─ dict/mt-cache.json         机器翻译缓存（可复现构建）
       ├─ dict/build-dict.cjs        合并词典并做术语统一 → src/dict/zh-CN.json
-      ├─ make-icons.cjs             由 logo.svg 生成 png / ico
+      ├─ make-icons.cjs             由 logo.png 生成 png / ico
       └─ pack-manual.mjs            复制 Electron 运行时 + resedit 写图标/版本信息 → release
 ```
 
