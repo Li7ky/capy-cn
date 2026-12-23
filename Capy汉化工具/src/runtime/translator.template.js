@@ -1,25 +1,34 @@
-/* CAPY-ZH-CN:START | runtime v1.0.0 — injected by Capy汉化工具. Do not edit inside this block. */
-/* CAPY-ZH-CN runtime v1.0.0 — translates Capy desktop UI text in the renderer DOM without touching application logic. */
+/* CAPY-ZH-CN:START | runtime v1.1.0 — injected by Capy汉化工具. Do not edit inside this block. */
+/* CAPY-ZH-CN runtime v1.1.0 — translates Capy desktop UI text in the renderer DOM without touching application logic. */
 (function () {
   'use strict';
   if (window.__capyZh) return;
 
+  var RUNTIME_VERSION = '1.1.0';
   var META = /*__META__*/{};
   var DICT = /*__DICT__*/{};
   var RULES_RAW = /*__RULES__*/[];
 
   var RULES = [];
   for (var ri = 0; ri < RULES_RAW.length; ri++) {
-    try { RULES.push([new RegExp(RULES_RAW[ri][0], RULES_RAW[ri][1] || ''), RULES_RAW[ri][2]]); } catch (e) {}
+    try {
+      var re = new RegExp(RULES_RAW[ri][0], RULES_RAW[ri][1] || '');
+      RULES.push([re, RULES_RAW[ri][2]]);
+    } catch (e) {}
   }
 
+  var DICT_SIZE = 0;
   var LOW = {};
   for (var lk in DICT) {
-    if (lk.length <= 48) {
-      var low = lk.toLowerCase();
-      if (LOW[low] === undefined) LOW[low] = DICT[lk];
-      else if (LOW[low] !== DICT[lk]) LOW[low] = null;
-    }
+    if (!Object.prototype.hasOwnProperty.call(DICT, lk)) continue;
+    DICT_SIZE++;
+    try {
+      if (lk.length <= 48) {
+        var low = lk.toLowerCase();
+        if (LOW[low] === undefined) LOW[low] = DICT[lk];
+        else if (LOW[low] !== DICT[lk]) LOW[low] = null;
+      }
+    } catch (e) {}
   }
 
   var SKIP_TAGS = {
@@ -31,10 +40,23 @@
     '[contenteditable="true"],[contenteditable=""],[contenteditable="plaintext-only"],[data-capy-zh-skip]';
 
   var ATTRS = ['placeholder', 'aria-label', 'title', 'alt', 'data-placeholder', 'aria-description', 'aria-valuetext'];
+  var STRUCT_ATTRS = ['class', 'contenteditable', 'translate', 'data-capy-zh-skip',
+    'data-markdown-block', 'data-markdown-plain', 'data-markdown-inline-code', 'data-markdown-heading'];
+  var ATTR_SET = {}, STRUCT_SET = {};
+  for (var ai = 0; ai < ATTRS.length; ai++) ATTR_SET[ATTRS[ai]] = 1;
+  for (var si = 0; si < STRUCT_ATTRS.length; si++) STRUCT_SET[STRUCT_ATTRS[si]] = 1;
+  var OBSERVE_OPTS = {
+    childList: true, subtree: true, characterData: true,
+    attributes: true, attributeFilter: ATTRS.concat(STRUCT_ATTRS)
+  };
+
   var hits = 0;
   var missed = [];
   var missedSet = {};
   var MAX_MISSED = 1500;
+
+  // --- stats (exposed for diagnostics / smoke tests; not part of the public contract) ---
+  var st = { flushes: 0, elements: 0, texts: 0, attrs: 0, memoHits: 0, memoMisses: 0, skippedSubtree: 0, errors: 0 };
 
   function noteMiss(core) {
     if (missed.length >= MAX_MISSED) return;
@@ -45,6 +67,11 @@
     missed.push(core);
   }
 
+  // Translation results are memoized: the same label is rendered thousands of times
+  // in a virtualized list and the rule pass (up to 99 regexes) is not cheap.
+  var trCache = null;
+  var TR_CACHE_MAX = 4000;
+
   function tr(raw, exactOnly) {
     if (!raw) return null;
     var m = /^([ \t\r\n]*)([\s\S]*?)([ \t\r\n]*)$/.exec(raw);
@@ -52,6 +79,10 @@
     var core = m[2];
     if (!core || core.length < 2 || core.length > 320) return null;
     if (!/[A-Za-z]/.test(core)) return null;
+
+    var key = (exactOnly ? '\u0001' : '\u0000') + core;
+    var out = cacheGet(key);
+    if (out !== undefined) return out === null ? null : m[1] + out + m[3];
 
     var hit = DICT[core];
     if (hit === undefined) {
@@ -62,20 +93,34 @@
         if (lowHit) hit = lowHit;
       }
     }
-    if (hit !== undefined && hit !== null) return m[1] + hit + m[3];
-    if (exactOnly) return null;
+    if (hit !== undefined && hit !== null) return cachePut(key, hit, m);
+    if (exactOnly) return cachePut(key, null, m);
     if (core.length <= 200) {
       for (var i = 0; i < RULES.length; i++) {
         var re = RULES[i][0];
-        if (re.test(core)) {
-          re.lastIndex = 0;
-          var out = core.replace(re, RULES[i][1]);
-          if (out !== core) return m[1] + out + m[3];
-        }
+        try {
+          if (re.test(core)) {
+            re.lastIndex = 0;
+            var replaced = core.replace(re, RULES[i][1]);
+            if (replaced !== core) return cachePut(key, replaced, m);
+          }
+        } catch (e) {}
         re.lastIndex = 0;
       }
     }
-    return null;
+    return cachePut(key, null, m);
+  }
+
+  function cacheGet(key) {
+    if (!trCache) return undefined;
+    return trCache.get(key);
+  }
+
+  function cachePut(key, value, m) {
+    if (!trCache) trCache = new Map();
+    if (trCache.size >= TR_CACHE_MAX) trCache.clear();
+    trCache.set(key, value);
+    return value === null ? null : m[1] + value + m[3];
   }
 
   function trTitle(raw) {
@@ -88,47 +133,103 @@
     return tr(raw);
   }
 
-  function isSkipped(el, allowMdAlert) {
-    var n = el;
-    while (n && n.nodeType === 1) {
-      if (SKIP_TAGS[n.nodeName]) return true;
-      if (n.isContentEditable) return true;
-      if (n.hasAttribute && (n.hasAttribute('data-capy-zh-skip') || n.getAttribute('translate') === 'no')) return true;
-      if (n.matches && n.matches(HARD_SELECTOR)) return true;
-      if (n.matches && n.matches(MD_SELECTOR)) {
-        if (!(allowMdAlert && n.hasAttribute && n.hasAttribute('data-markdown-block'))) return true;
-      }
-      n = n.parentElement;
+  // Skip verdicts: 0 = translate, 1 = text skipped (markdown containers), 2 = hard skip (no text, no attributes).
+  var skipMemo = new WeakMap();
+  var skipParent = new WeakMap();
+
+  function selfSkip(n) {
+    if (SKIP_TAGS[n.nodeName]) return 2;
+    if (n.isContentEditable) return 2;
+    if (n.hasAttribute) {
+      if (n.hasAttribute('data-capy-zh-skip')) return 2;
+      if (n.getAttribute('translate') === 'no') return 2;
     }
-    return false;
+    if (n.matches && n.matches(HARD_SELECTOR)) return 2;
+    if (n.matches && n.matches(MD_SELECTOR)) return 1;
+    return 0;
   }
 
-  // Skipped subtrees that should not even receive attribute translation.
-  function isHardSkipped(el) {
+  // Cumulative verdict for an element, memoized along the whole ancestor chain.
+  function skipInfo(el) {
+    var cached = skipMemo.get(el);
+    if (cached !== undefined) { st.memoHits++; return cached; }
+    st.memoMisses++;
+    var chain = [];
     var n = el;
+    var code = 0;
     while (n && n.nodeType === 1) {
-      if (SKIP_TAGS[n.nodeName]) return true;
-      if (n.isContentEditable) return true;
-      if (n.hasAttribute && (n.hasAttribute('data-capy-zh-skip') || n.getAttribute('translate') === 'no')) return true;
-      if (n.matches && n.matches(HARD_SELECTOR)) return true;
-      n = n.parentElement;
+      var m = skipMemo.get(n);
+      if (m !== undefined) { if (m > code) code = m; break; }
+      chain.push(n);
+      var v = selfSkip(n);
+      if (v > code) code = v;
+      if (code === 2) break;
+      var next = n.parentElement;
+      if (!next) {
+        // Elements living directly inside a shadow root have no parentElement; keep climbing through the host.
+        var pn = n.parentNode;
+        next = (pn && pn.nodeType === 11 && pn.host) ? pn.host : null;
+      }
+      n = next;
     }
-    return false;
+    for (var i = 0; i < chain.length; i++) {
+      skipMemo.set(chain[i], code);
+      skipParent.set(chain[i], chain[i].parentElement);
+    }
+    return code;
+  }
+
+  // Climbing the DOM is only expensive the first time; attribute changes that can flip a
+  // verdict (class / contenteditable / markdown markers) drop the memo for that subtree.
+  var done = new WeakSet();
+
+  function invalidate(el) {
+    skipMemo['delete'](el);
+    skipParent['delete'](el);
+    done['delete'](el);
+    if (!el.firstElementChild) return;
+    try {
+      var doc = el.ownerDocument || document;
+      var tw = doc.createTreeWalker(el, NodeFilter.SHOW_ELEMENT, null);
+      var n;
+      while ((n = tw.nextNode())) { skipMemo['delete'](n); skipParent['delete'](n); done['delete'](n); }
+    } catch (e) {}
+  }
+
+  var lastWrite = new WeakMap();
+  var lastAttrWrite = new WeakMap();
+
+  function setText(node, out) {
+    lastWrite.set(node, out);
+    node.nodeValue = out;
   }
 
   function processText(node) {
     if (!node || node.nodeType !== 3) return;
     var raw = node.nodeValue;
     if (!raw || raw.length < 2 || raw.length > 420) return;
+    if (lastWrite.get(node) === raw) return;
     if (!/[A-Za-z]/.test(raw)) return;
+    st.texts++;
     var p = node.parentNode;
     if (!p || p.nodeType !== 1) return;
     var isTitle = p.nodeName === 'TITLE';
-    var allowMdAlert = !!(p.closest && p.closest('[data-markdown-alert-title]'));
-    if (!isTitle && isSkipped(p, allowMdAlert)) return;
-    var out = isTitle ? trTitle(raw) : tr(raw, false);
+    var out;
+    if (isTitle) {
+      out = trTitle(raw);
+    } else {
+      var verdict = skipInfo(p);
+      if (verdict === 2) return;
+      if (verdict === 1) {
+        // Markdown content stays English; the only exception is an alert title inside a markdown block.
+        var alertEl = p.closest ? p.closest('[data-markdown-alert-title]') : null;
+        var mdEl = p.closest ? p.closest(MD_SELECTOR) : null;
+        if (!(alertEl && mdEl && mdEl.hasAttribute('data-markdown-block'))) return;
+      }
+      out = tr(raw, false);
+    }
     if (out !== null && out !== raw) {
-      node.nodeValue = out;
+      setText(node, out);
       hits++;
     } else if (!isTitle && out === null) {
       var trimmed = raw.trim();
@@ -138,7 +239,6 @@
 
   function processAttrs(el) {
     if (!el || el.nodeType !== 1) return;
-    var allowMdAlert = false;
     for (var i = 0; i < ATTRS.length; i++) {
       var a = ATTRS[i];
       var v = el.getAttribute ? el.getAttribute(a) : null;
@@ -147,6 +247,10 @@
       var exactOnly = (a === 'title' || a === 'alt' || a === 'aria-valuetext');
       var out = tr(v, exactOnly);
       if (out !== null && out !== v) {
+        st.attrs++;
+        var wrote = lastAttrWrite.get(el);
+        if (!wrote) { wrote = {}; lastAttrWrite.set(el, wrote); }
+        wrote[a] = out;
         el.setAttribute(a, out);
         hits++;
       } else if (out === null && a === 'placeholder') {
@@ -155,62 +259,187 @@
     }
   }
 
-  function walk(root) {
-    if (!root) return;
-    if (root.nodeType === 3) { processText(root); return; }
-    if (root.nodeType !== 1 && root.nodeType !== 9 && root.nodeType !== 11) return;
-    if (root.nodeType === 1) {
-      if (isHardSkipped(root)) return;
-      processAttrs(root);
-    }
-    // Note: markdown content keeps its text untranslated (processText checks isSkipped),
-    // but toolbar buttons inside it still receive aria-label / title translation.
-    var tw = document.createTreeWalker(root, NodeFilter.SHOW_ELEMENT | NodeFilter.SHOW_TEXT, {
-      acceptNode: function (n) {
-        if (n.nodeType === 3) return NodeFilter.FILTER_ACCEPT;
-        if (n.nodeType === 1) {
-          if (SKIP_TAGS[n.nodeName]) return NodeFilter.FILTER_REJECT;
-          if (isHardSkipped(n)) return NodeFilter.FILTER_REJECT;
-          return NodeFilter.FILTER_ACCEPT;
+  // --- shadow DOM / same-origin iframes / batching ---
+  var obs = new MutationObserver(onMutations);
+  var observedRoots = new WeakSet();
+  var frameSeen = new WeakSet();
+  var adoptedDocs = new WeakSet();
+  var textQueue = new Set();
+  var elQueue = new Set();
+  var attrQueue = new Set();
+  var scheduled = false;
+  var rafId = 0;
+  var timerId = 0;
+  var raf = window.requestAnimationFrame ? window.requestAnimationFrame.bind(window) : null;
+  var caf = window.cancelAnimationFrame ? window.cancelAnimationFrame.bind(window) : null;
+
+  function observeRoot(root) {
+    if (!root || observedRoots.has(root)) return;
+    observedRoots.add(root);
+    try { obs.observe(root, OBSERVE_OPTS); } catch (e) {}
+  }
+
+  // A shadow root attached after boot is invisible to MutationObserver, so we adopt it at
+  // creation time (this also reaches closed roots, whose handle only exists inside the page).
+  function hookAttachShadow(win) {
+    try {
+      var proto = win && win.Element && win.Element.prototype;
+      if (!proto || !proto.attachShadow || proto.attachShadow.__capyZhHooked) return;
+      var orig = proto.attachShadow;
+      var patched = function (init) {
+        var root = orig.apply(this, arguments);
+        try {
+          if (root && root.nodeType === 11) { observeRoot(root); walk(root); }
+        } catch (e) {}
+        return root;
+      };
+      patched.__capyZhHooked = 1;
+      proto.attachShadow = patched;
+    } catch (e) {}
+  }
+
+  function onMutations(muts) {
+    for (var i = 0; i < muts.length; i++) {
+      var mu = muts[i];
+      try {
+        if (mu.type === 'childList') {
+          var added = mu.addedNodes;
+          for (var j = 0; j < added.length; j++) {
+            var nd = added[j];
+            if (nd.nodeType === 3) textQueue.add(nd);
+            else if (nd.nodeType === 1) elQueue.add(nd);
+          }
+        } else if (mu.type === 'characterData') {
+          if (mu.target && mu.target.nodeType === 3) textQueue.add(mu.target);
+        } else if (mu.type === 'attributes') {
+          var t = mu.target;
+          if (!t || t.nodeType !== 1) continue;
+          if (STRUCT_SET[mu.attributeName]) invalidate(t);
+          // Ignore the echo of our own setAttribute call.
+          if (ATTR_SET[mu.attributeName]) {
+            var wrote = lastAttrWrite.get(t);
+            if (!wrote || wrote[mu.attributeName] !== t.getAttribute(mu.attributeName)) attrQueue.add(t);
+          }
         }
-        return NodeFilter.FILTER_SKIP;
-      }
-    });
-    var n;
-    while ((n = tw.nextNode())) {
-      if (n.nodeType === 3) processText(n);
-      else if (n.nodeType === 1) processAttrs(n);
+      } catch (e) { st.errors++; }
+    }
+    if (textQueue.size || elQueue.size || attrQueue.size) schedule();
+  }
+
+  function schedule() {
+    if (scheduled) return;
+    scheduled = true;
+    if (raf) { try { rafId = raf(flush); } catch (e) { rafId = 0; } }
+    // Safety net: requestAnimationFrame does not fire for hidden documents (background window).
+    try { timerId = setTimeout(flush, raf ? 120 : 0); } catch (e) { timerId = 0; }
+  }
+
+  function flush() {
+    if (!scheduled) return;
+    scheduled = false;
+    if (rafId && caf) { try { caf(rafId); } catch (e) {} }
+    rafId = 0;
+    if (timerId) { clearTimeout(timerId); timerId = 0; }
+    st.flushes++;
+
+    var texts = [], els = [], attrs = [];
+    textQueue.forEach(function (n) { texts.push(n); });
+    elQueue.forEach(function (n) { els.push(n); });
+    attrQueue.forEach(function (n) { attrs.push(n); });
+    textQueue.clear(); elQueue.clear(); attrQueue.clear();
+
+    for (var i = 0; i < attrs.length; i++) {
+      try { if (attrs[i].isConnected !== false) processAttrs(attrs[i]); } catch (e) { st.errors++; }
+    }
+    for (var k = 0; k < texts.length; k++) {
+      try { processText(texts[k]); } catch (e) { st.errors++; }
+    }
+    for (var m = 0; m < els.length; m++) {
+      try { walk(els[m]); } catch (e) { st.errors++; }
     }
   }
 
-  var obs = new MutationObserver(function (muts) {
-    for (var i = 0; i < muts.length; i++) {
-      var mu = muts[i];
-      if (mu.type === 'childList') {
-        var added = mu.addedNodes;
-        for (var j = 0; j < added.length; j++) {
-          var nd = added[j];
-          if (nd.nodeType === 3) processText(nd);
-          else if (nd.nodeType === 1) walk(nd);
-        }
-      } else if (mu.type === 'characterData') {
-        processText(mu.target);
-      } else if (mu.type === 'attributes') {
-        if (mu.target && mu.target.nodeType === 1) processAttrs(mu.target);
-      }
+  // Same-origin iframes only: a cross-origin contentDocument is null and we stay out of it.
+  function attachFrame(el) {
+    if (!frameSeen.has(el)) {
+      frameSeen.add(el);
+      try { el.addEventListener('load', function onFrameLoad() { adoptFrame(el); }); } catch (e) {}
     }
-  });
+    adoptFrame(el);
+  }
 
-  try {
-    obs.observe(document.documentElement, {
-      childList: true, subtree: true, characterData: true,
-      attributes: true, attributeFilter: ATTRS
-    });
-  } catch (e) {}
+  function adoptFrame(el) {
+    var doc = null;
+    try { doc = el.contentDocument; } catch (e) { return; }
+    if (!doc || adoptedDocs.has(doc)) return;
+    adoptedDocs.add(doc);
+    observeRoot(doc);
+    try { if (doc.documentElement) doc.documentElement.lang = 'zh-CN'; } catch (e) {}
+    try {
+      if (doc.defaultView) {
+        doc.defaultView.addEventListener('keydown', onKeyDown, true);
+        hookAttachShadow(doc.defaultView);
+      }
+    } catch (e) {}
+    walk(doc);
+  }
+
+  function walk(root) {
+    if (!root) return;
+    var t = root.nodeType;
+    if (t === 3) { processText(root); return; }
+    if (t !== 1 && t !== 9 && t !== 11) return;
+    if (t === 1) {
+      // A node moved elsewhere inherits a new ancestor chain: its memoized verdict is stale.
+      if (skipMemo.has(root) && skipParent.get(root) !== root.parentElement) invalidate(root);
+      if (done.has(root)) return;
+      if (root.nodeName === 'IFRAME') { attachFrame(root); return; }
+      var code = skipInfo(root);
+      if (code === 2) { st.skippedSubtree++; return; }
+      st.elements++;
+      processAttrs(root);
+      if (root.shadowRoot) { observeRoot(root.shadowRoot); walk(root.shadowRoot); }
+    }
+    var tw;
+    try {
+      var doc = (t === 9) ? root : (root.ownerDocument || document);
+      tw = doc.createTreeWalker(root, NodeFilter.SHOW_ELEMENT | NodeFilter.SHOW_TEXT, {
+        acceptNode: function (n) {
+          if (n.nodeType === 3) {
+            return /[A-Za-z]/.test(n.nodeValue || '') ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_REJECT;
+          }
+          if (n.nodeType === 1) {
+            if (done.has(n)) return NodeFilter.FILTER_REJECT;
+            if (n.nodeName === 'IFRAME') { attachFrame(n); return NodeFilter.FILTER_REJECT; }
+            if (SKIP_TAGS[n.nodeName]) { st.skippedSubtree++; return NodeFilter.FILTER_REJECT; }
+            if (skipInfo(n) === 2) { st.skippedSubtree++; return NodeFilter.FILTER_REJECT; }
+            return NodeFilter.FILTER_ACCEPT;
+          }
+          return NodeFilter.FILTER_SKIP;
+        }
+      });
+    } catch (e) { return; }
+    var n;
+    while ((n = tw.nextNode())) {
+      if (n.nodeType === 3) {
+        try { processText(n); } catch (e) { st.errors++; }
+        continue;
+      }
+      done.add(n);
+      st.elements++;
+      try { processAttrs(n); } catch (e) { st.errors++; }
+      if (n.shadowRoot) { try { observeRoot(n.shadowRoot); walk(n.shadowRoot); } catch (e) {} }
+    }
+    if (t === 1) done.add(root);
+  }
+
+  try { observeRoot(document); } catch (e) {}
 
   function boot() {
-    try { document.documentElement.lang = 'zh-CN'; } catch (e) {}
-    if (document.documentElement) walk(document.documentElement);
+    try { if (document.documentElement) document.documentElement.lang = 'zh-CN'; } catch (e) {}
+    hookAttachShadow(window);
+    try { if (document.documentElement) walk(document.documentElement); } catch (e) {}
+    if (document.body) walk(document.body);
   }
   if (document.readyState === 'loading') {
     document.addEventListener('DOMContentLoaded', boot, { once: true });
@@ -218,14 +447,119 @@
     boot();
   }
 
+  // --- missing-entry recovery: Ctrl+Alt+K copies the untranslated strings to the clipboard ---
+  var hotkeyEnabled = true;
+
+  function toast(msg) {
+    try {
+      var host = document.body || document.documentElement;
+      if (!host) return;
+      var old = document.getElementById('__capy-zh-toast');
+      if (old && old.parentNode) old.parentNode.removeChild(old);
+      var d = document.createElement('div');
+      d.id = '__capy-zh-toast';
+      d.setAttribute('data-capy-zh-skip', '1');
+      d.setAttribute('translate', 'no');
+      d.textContent = msg;
+      d.style.cssText = 'position:fixed;left:50%;bottom:32px;transform:translateX(-50%);z-index:2147483647;' +
+        'max-width:70vw;padding:10px 16px;border-radius:10px;background:rgba(20,20,22,.94);color:#fff;' +
+        'font:13px/1.5 system-ui,"Microsoft YaHei",sans-serif;box-shadow:0 8px 24px rgba(0,0,0,.35);' +
+        'pointer-events:none;opacity:1;transition:opacity .35s ease;';
+      host.appendChild(d);
+      setTimeout(function () {
+        try {
+          d.style.opacity = '0';
+          setTimeout(function () { if (d.parentNode) d.parentNode.removeChild(d); }, 400);
+        } catch (e) {}
+      }, 2600);
+    } catch (e) {}
+  }
+
+  function copyMissed() {
+    var json = JSON.stringify(missed.slice());
+    var finish = function (ok) {
+      toast(ok ? ('已复制 ' + missed.length + ' 条未翻译文本')
+        : ('复制失败，共 ' + missed.length + ' 条未翻译文本（控制台：__capyZh.missedJSON()）'));
+      return ok;
+    };
+    var fallback = function () {
+      try {
+        var ta = document.createElement('textarea');
+        ta.value = json;
+        ta.setAttribute('data-capy-zh-skip', '1');
+        ta.style.cssText = 'position:fixed;left:-9999px;top:0;opacity:0;';
+        (document.body || document.documentElement).appendChild(ta);
+        ta.select();
+        var ok = false;
+        try { ok = document.execCommand('copy'); } catch (e) {}
+        if (ta.parentNode) ta.parentNode.removeChild(ta);
+        return finish(!!ok);
+      } catch (e) { return finish(false); }
+    };
+    try {
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(json).then(function () { finish(true); }, function () { fallback(); });
+        return true;
+      }
+    } catch (e) {}
+    return fallback();
+  }
+
+  function onKeyDown(e) {
+    if (!hotkeyEnabled || !e) return;
+    if (!e.ctrlKey || !e.altKey || e.shiftKey || e.metaKey) return;
+    var k = e.key || '';
+    if (k !== 'k' && k !== 'K' && k !== '\u212A' && e.code !== 'KeyK' && e.keyCode !== 75) return;
+    try { copyMissed(); } catch (err) {}
+    if (e.preventDefault) e.preventDefault();
+    if (e.stopPropagation) e.stopPropagation();
+  }
+
+  try { window.addEventListener('keydown', onKeyDown, true); } catch (e) {}
+
+  function statsSnapshot() {
+    return {
+      hits: hits, missed: missed.length, dictSize: DICT_SIZE, ruleCount: RULES.length,
+      version: RUNTIME_VERSION, flushes: st.flushes, elementsWalked: st.elements,
+      textsSeen: st.texts, attrsTranslated: st.attrs, skipMemoHits: st.memoHits,
+      skipMemoMisses: st.memoMisses, subtreesSkipped: st.skippedSubtree, errors: st.errors,
+      pending: textQueue.size + elQueue.size + attrQueue.size
+    };
+  }
+
+  // Readable both as __capyZh.stats.hits and __capyZh.stats().hits.
+  var statsFn = function () { return statsSnapshot(); };
+  ['hits', 'missed', 'dictSize', 'ruleCount', 'version'].forEach(function (k) {
+    try {
+      Object.defineProperty(statsFn, k, {
+        enumerable: true,
+        get: function () { return statsSnapshot()[k]; }
+      });
+    } catch (e) {}
+  });
+
   window.__capyZh = {
-    version: META.version || '1.0.0',
-    dictSize: Object.keys(DICT).length,
+    version: RUNTIME_VERSION,
+    dictSize: DICT_SIZE,
     ruleCount: RULES.length,
     get hits() { return hits; },
     missed: missed,
     tr: tr,
-    rescan: boot
+    rescan: function () {
+      done = new WeakSet();
+      skipMemo = new WeakMap();
+      boot();
+      return statsSnapshot();
+    },
+    missedJSON: function () { return JSON.stringify(missed.slice()); },
+    copyMissed: copyMissed,
+    stats: statsFn,
+    meta: META,
+    hotkey: {
+      get enabled() { return hotkeyEnabled; },
+      enable: function () { hotkeyEnabled = true; },
+      disable: function () { hotkeyEnabled = false; }
+    }
   };
 })();
 /* CAPY-ZH-CN:END */
