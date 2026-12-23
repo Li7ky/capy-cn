@@ -15,7 +15,10 @@
     "test": "node --test tests/",
     "check": "node --check src/main.cjs && node --check src/preload.cjs && node --check src/core/capy.cjs && node --check src/core/dictionary.cjs && node --check src/core/runtime.cjs",
     "icons": "node scripts/make-icons.cjs",
-    "bench:runtime": "electron tests/runtime-bench.cjs"
+    "bench:runtime": "electron tests/runtime-bench.cjs",
+    "dict:audit": "node scripts/dict/audit.cjs",
+    "dict:rules": "node scripts/dict/check-rules.cjs",
+    "dict:fix": "node scripts/dict/fix-manual.cjs"
   },
   "devDependencies": {
     "electron": "^38.0.0",
