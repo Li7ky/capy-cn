@@ -12,6 +12,7 @@ const fs = require('fs');
 const path = require('path');
 
 const ROOT = path.resolve(__dirname, '..', '..');
+const terms = require('./terms.cjs');
 
 const DEFAULT_PATHS = {
   dict: path.join(ROOT, 'src', 'dict', 'zh-CN.json'),
@@ -69,12 +70,13 @@ const BRAND_ALIASES = [
 ];
 
 // 必须保持拉丁写法的品牌与模型名。译文里出现中文覆盖即为错误。
+// 品牌清单以 terms.cjs 为唯一事实来源，这里只补体检器额外关心的几个缩写/平台名。
 const BRANDS = [
-  'Capy', 'Capy Max', 'Claude', 'Claude Code', 'GPT', 'OpenAI', 'Anthropic', 'Gemini', 'DeepSeek',
-  'GitHub', 'Vercel', 'Slack', 'Linear', 'Docker', 'Kubernetes', 'Azure', 'Google', 'MCP', 'Stripe',
-  'Notion', 'Figma', 'Zoom', 'PostHog', 'MiniMax', 'Kimi', 'Grok', 'SuperGrok', 'Codex', 'Cloudflare',
-  'Modal', 'Llama', 'Mistral', 'Qwen', 'Cursor', 'Electron', 'Opus', 'Sonnet', 'Haiku', 'Fable',
-  'VS Code', 'Fireworks', 'DeepInfra'
+  ...new Set([
+    ...terms.BRANDS,
+    'Capy Max', 'Claude Code', 'MCP', 'Figma', 'Electron', 'Opus', 'Sonnet', 'Haiku', 'Fable',
+    'Llama', 'Mistral', 'Cursor', 'VS Code', 'AI', 'API', 'Base64', 'Git', 'Google Cloud', 'Google Workspace'
+  ])
 ];
 
 // 译文里允许原样出现的拉丁词（技术缩写、平台名、单位），不参与「中英混排异常」统计。
@@ -101,40 +103,8 @@ const THRESHOLDS = {
 // 形式一：{ file, key, rule } 精确匹配单条；形式二：{ file, rule, maxCount } 允许存量债务，
 // 超出 maxCount 的部分仍然报错（防止重复键继续增长）。
 const KNOWN_ISSUES = [
-  { file: 'src/dict/zh-CN.json', key: 'Capy Desktop', rule: 'brand-alias', note: '凯比桌面 → Capy Desktop' },
-  { file: 'src/dict/zh-CN.json', key: 'Vercel did not answer', rule: 'brand-alias', note: '维塞尔 → Vercel' },
-  { file: 'src/dict/zh-CN.json', key: 'Vercel said', rule: 'brand-alias', note: '维塞尔 → Vercel' },
-  { file: 'src/dict/zh-CN.json', key: 'Vercel team', rule: 'brand-alias', note: '维塞尔 → Vercel' },
-  { file: 'src/dict/zh-CN.json', key: 'Vercel team slug', rule: 'brand-alias', note: '维塞尔队的对决 → Vercel 团队标识' },
-  { file: 'src/dict/zh-CN.json', key: 'Anthropic API key', rule: 'brand-alias', note: '人为 → Anthropic' },
-  { file: 'src/dict/zh-CN.json', key: 'Open Stripe page', rule: 'brand-alias', note: '条纹 → Stripe' },
-  { file: 'src/dict/zh-CN.json', key: 'Stripe live key', rule: 'brand-alias', note: '条纹 → Stripe' },
-  { file: 'src/dict/zh-CN.json', key: 'Stripe restricted or webhook key', rule: 'brand-alias', note: '条带 → Stripe' },
-  { file: 'src/dict/zh-CN.json', key: 'Could not load Modal credentials', rule: 'brand-alias', note: '模态 → Modal' },
-  { file: 'src/dict/zh-CN.json', key: 'Modal token ID', rule: 'brand-alias', note: '模态 → Modal' },
-  { file: 'src/dict/zh-CN.json', key: 'Modal token secret', rule: 'brand-alias', note: '模态 → Modal' },
-  { file: 'src/dict/zh-CN.json', key: 'Modal tokens', rule: 'brand-alias', note: '模态 → Modal' },
-  { file: 'src/dict/zh-CN.json', key: 'Remove Modal credentials?', rule: 'brand-alias', note: '模态 → Modal' },
-  { file: 'src/dict/zh-CN.json', key: 'Qwen', rule: 'brand-alias', note: '奎文 → Qwen' },
-  { file: 'src/dict/zh-CN.json', key: 'Qwen', rule: 'brand-latin', note: '奎文 → Qwen' },
-  { file: 'src/dict/zh-CN.json', key: 'SuperGrok', rule: 'brand-latin', note: '超级Grok → SuperGrok' },
-  {
-    file: 'src/dict/zh-CN.json',
-    key: "Modal cloud GPU VMs attached beside a thread's machine: the gpu tool and the modal-gpu provider",
-    rule: 'brand-alias',
-    note: '模态 → Modal'
-  },
-  {
-    file: 'src/dict/zh-CN.json',
-    key: "Modal Windows Server 2025 VMs attached beside a thread's machine: the windows tool and the modal-windows provider",
-    rule: 'brand-alias',
-    note: '模态 → Modal'
-  },
-  // 人工词典文件里存在重复键（JSON.parse 会静默保留最后一个）。这是存量债务，
-  // 词典线程清理后应把 maxCount 下调到实际值直至删除本行。
-  { file: 'scripts/dict/manual-core.json', rule: 'duplicate-key', maxCount: 23, note: '人工词典重复键待清理' },
-  { file: 'scripts/dict/manual-extra.json', rule: 'duplicate-key', maxCount: 4, note: '人工词典重复键待清理' },
-  { file: 'scripts/dict/manual-fixes.json', rule: 'duplicate-key', maxCount: 7, note: '人工词典重复键待清理' }
+  // 第 3 波词典线程已清完全部存量债（2026-12-23）：重复键 0、术语残留 0、品牌误译 0。
+  // 这里保持空数组；再出现新债时应先修数据，而不是往这里加条目。
 ];
 
 function loadJson(file) {

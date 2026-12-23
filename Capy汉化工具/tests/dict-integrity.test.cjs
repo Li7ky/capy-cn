@@ -185,14 +185,42 @@ test('体检器能在人造坏数据上抓到每一类问题', (t) => {
   assert.ok(flaggedKeys.has('Padded manual'), '人工源译文首尾空白应被指出');
 });
 
-test('登记过的已知问题在严格模式下判失败、常规模式下只提示', () => {
-  assert.ok(checker.KNOWN_ISSUES.length > 0, '当前词典仍有已知问题，基线不应为空');
+test('已知问题基线已收空，严格模式下真实词典同样通过', () => {
+  assert.deepEqual(checker.KNOWN_ISSUES, [], '存量债已清完，基线应保持空数组');
+
   const normal = checker.runChecks(checker.DEFAULT_PATHS);
   const strict = checker.runChecks(checker.DEFAULT_PATHS, { strict: true });
   assert.equal(normal.ok, true);
-  assert.ok(normal.baselined.length >= checker.KNOWN_ISSUES.length - 3);
-  assert.equal(strict.ok, false, '--strict 模式应把已知问题算作失败');
-  assert.ok(strict.strictFailures.length > 0);
+  assert.deepEqual(normal.baselined, []);
+  assert.equal(strict.ok, true, '债务清零后 --strict 不应再判失败');
+  assert.deepEqual(strict.strictFailures, []);
+});
+
+test('基线机制本身仍生效：登记的问题在常规模式只提示、严格模式判失败', (t) => {
+  const dir = tmpDir(t);
+  const dictFile = path.join(dir, 'zh-CN.json');
+  const manualFile = path.join(dir, 'manual-core.json');
+  writeJson(dictFile, {
+    meta: { entries: 1, rules: 0, manualEntries: 1, manualKeys: ['Thread list'] },
+    rules: [],
+    dict: { 'Thread list': '线程列表' }
+  });
+  writeJson(manualFile, { 'Thread list': '会话列表' });
+
+  // 人造两类债：构建产物里的违禁术语，以及构建产物落后于人工源
+  const baseline = [
+    { file: 'src/dict/zh-CN.json', key: 'Thread list', rule: 'banned-term', note: '故意保留的术语债' },
+    { file: 'src/dict/zh-CN.json', key: 'Thread list', rule: 'stale-build', note: '故意不重新构建' }
+  ];
+  const paths = { dict: dictFile, rules: null, manual: [manualFile], mtCache: null };
+
+  const normal = checker.runChecks(paths, { baseline });
+  assert.equal(normal.ok, true, '登记过的问题在常规模式下不判失败');
+  assert.equal(normal.baselined.length, 2, '构建产物与人工源各报一次，都应进基线');
+
+  const strict = checker.runChecks(paths, { baseline, strict: true });
+  assert.equal(strict.ok, false, '同一问题在严格模式下应判失败');
+  assert.ok(strict.strictFailures.length >= 1);
 });
 
 test('体检报告是人类可读的表格且带结论文本', () => {
@@ -210,7 +238,8 @@ test('命令行入口在真实词典上退出码为 0', () => {
   assert.match(run.stdout, /结论：PASS/);
 
   const strict = spawnSync(process.execPath, [SCRIPT, '--strict'], { encoding: 'utf8' });
-  assert.equal(strict.status, 1, '严格模式下当前词典应判失败（已知问题尚未修完）');
+  assert.equal(strict.status, 0, strict.stderr || strict.stdout);
+  assert.match(strict.stdout, /结论：PASS/);
 
   const json = spawnSync(process.execPath, [SCRIPT, '--json'], { encoding: 'utf8' });
   assert.equal(json.status, 0);

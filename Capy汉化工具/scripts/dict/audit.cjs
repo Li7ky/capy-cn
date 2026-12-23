@@ -1,32 +1,40 @@
 #!/usr/bin/env node
 /*
- * 词典覆盖率审计（只读）
- * ----------------------
- * 扫描本机 Capy 安装目录（默认 %LOCALAPPDATA%\Programs\Capy\resources）里的界面脚本，
- * 用保守的字符串字面量抽取找出「可能出现在界面上、但内置词典没有覆盖」的英文文案，
- * 同时体检词典本身（术语残留、品牌被译、噪声键、未翻译键）。
- *
- * 本脚本不会写入 Capy 安装目录，只读取。
+ * 词典覆盖率审计（只读，绝不写入 Capy 安装目录）
+ * ------------------------------------------------
+ * 扫描本机 Capy 安装目录里的界面脚本（默认 %LOCALAPPDATA%\Programs\Capy\resources，
+ * 含 renderer\ 与 app.asar 里的主进程文案），用保守的字符串字面量抽取找出
+ * 「可能出现在界面上、但内置词典没有覆盖」的英文文案；同时体检词典本身
+ * （术语残留、品牌被译、噪声键、未翻译键），给出下一轮补词用的 Top N 清单。
  *
  * 用法：
- *   node scripts/dict/audit.cjs                       # 审计默认安装目录，打印摘要
+ *   node scripts/dict/audit.cjs                      # 审计默认安装目录，打印摘要
  *   node scripts/dict/audit.cjs --dir "D:\Capy\resources"
- *   node scripts/dict/audit.cjs --out reports/dict-audit   # 落盘 audit.md + audit-candidates.json
- *   node scripts/dict/audit.cjs --top 100 --json      # 候选项打印到 stdout（JSON）
+ *   node scripts/dict/audit.cjs --out ~/.capy/work/audit   # 落盘 dict-audit.md + dict-audit-candidates.json
+ *   node scripts/dict/audit.cjs --top 100 --json     # JSON 输出（给脚本消费）
+ *   node scripts/dict/audit.cjs --no-asar            # 不扫 app.asar，只看 renderer
  *
  * 参数：
- *   --dir <path>         Capy resources 目录（含 renderer/）
- *   --out <dir>          明细输出目录（默认不落盘）
- *   --top <n>            候选 / 问题清单条数（默认 50）
- *   --max-bytes <n>      跳过超过该大小的单文件（默认 8MB）
- *   --exclude <substr>   额外跳过路径中包含该片段的文件（可重复）
- *   --include-asar       额外扫描 resources/app.asar（主进程文案，DOM 翻译器覆盖不到，默认关闭）
- *   --json               以 JSON 打印结果，不打印人读摘要
+ *   --dir <path>        Capy resources 目录（含 renderer/）
+ *   --out <dir>         明细输出目录（默认不落盘）
+ *   --top <n>           候选 / 问题清单条数（默认 50）
+ *   --max-bytes <n>     跳过超过该大小的单文件（默认 8MB）
+ *   --exclude <substr>  额外跳过路径中包含该片段的文件（可重复）
+ *   --no-asar           不扫描 resources/app.asar
+ *   --json              以 JSON 打印结果，不打印人读摘要
+ *
+ * 判读三档：
+ *   prose      像人写的界面文案（含虚词、成句、带标点）——优先补词
+ *   dynamic    数字/金额/比例开头的动态文案——交给 rules.json
+ *   keepEnglish 纯品牌、模型名、标识符——本就应该保持英文
+ *   fragment   拼接碎片（截断的省略号、纯符号）——忽略
+ *   noise      库内部字符串（代码、SVG 路径、校验报错、测试夹具）——不进任何清单
  */
 'use strict';
 
 const fs = require('fs');
 const path = require('path');
+const terms = require('./terms.cjs');
 
 const ROOT = path.join(__dirname, '..', '..');
 const DICT_FILE = path.join(ROOT, 'src', 'dict', 'zh-CN.json');
@@ -35,7 +43,7 @@ const DEFAULT_EXCLUDES = [
   `${path.sep}node_modules${path.sep}`,
   `${path.sep}fixtures${path.sep}`,
   `${path.sep}fixture${path.sep}`,
-  'design-', // 设计系统演示页 chunk（内置假数据，不是真实界面文案）
+  'design-',
   `${path.sep}demo-`,
   `${path.sep}mock-`,
   `${path.sep}storybook`
@@ -63,10 +71,7 @@ function unescapeChar(src, j) {
   return { text: ESCAPES[nx] !== undefined ? ESCAPES[nx] : nx, size: 2 };
 }
 
-/**
- * 抽取字符串字面量（"..." / '...' / `...`），跳过含 ${} 的模板串。
- * 返回 [{ value, offset }]，offset 是字面量起始引号在源文本中的位置（用于上下文判断）。
- */
+/** 抽取字符串字面量（"..." / '...' / `...`），跳过含 ${} 的模板串。 */
 function extractLiterals(src) {
   const out = [];
   const n = src.length;
@@ -109,74 +114,90 @@ function extractLiterals(src) {
 }
 
 /* ------------------------------------------------------------------ *
- * 2. 界面文案筛选
+ * 2. 界面文案筛选（先剔除确定不是界面文案的，再判读）
  * ------------------------------------------------------------------ */
 
-const CODE_WORDS = /\b(?:function|return|switch|case|let|const|var|typeof|void|this|undefined|prototype|break|continue|await|async|class)\b|=>/;
-const FILE_EXT = /^[\w.-]+\.(?:js|mjs|cjs|css|json|png|svg|jpe?g|gif|webp|woff2?|ttf|map|html?|md|txt|wasm|ico)$/i;
+const CODE_WORDS = /\b(?:function|return|switch|case|let|const|var|typeof|void|undefined|prototype|break|continue|await|async|class|extends|import|export)\b|=>/;
+const FILE_EXT = /^[\w.-]+\.(?:js|mjs|cjs|ts|tsx|jsx|css|json|png|svg|jpe?g|gif|webp|woff2?|ttf|map|html?|md|txt|wasm|ico|lock|ya?ml)$/i;
+
+// 库内部字符串：校验报错、编解码器、DOM/图形 API……出现在界面上没有任何意义
+const LIBRARY_ERROR = /\b(?:must be|should be|is not defined|has been renamed|is not supported|is required|not provided|Invalid \w+ decoder|decoder configuration|chunk metadata|corrupted? zip|CRC32|priming packet|codec string|Uint8Array|Buffer|undefined|NaN|prototype)\b/i;
+
+// 运行时/浏览器库的报错口吻：fetch、WASM、React fiber、Web Audio、protobuf……
+const LIBRARY_RUNTIME = /\b(?:wasm|WASM|fibers?|protobuf|codec|decoders?|encoders?|packets?|subarray|ArrayBuffer|AbortSignal|loadWasm|marshalling|deserializ\w+)\b/;
+const LIBRARY_PHRASE = /has already been (?:consumed|used|read)|is locked or disturbed|was not created from|without error|does not verify|http\/s scheme|response frame|status code or the request failed|Must invoke \w+ first|is closed\.|granularity|infinite duration|to nanos|should only be called|schema (?:issues?|errors?)|excess property|token type|during disposal|was aborted|#EXT-X-|program association|program map table|destroy object/;
+
+function noiseReason(v) {
+  if (/^M[\d.,\s-]+[A-Za-z]?[\d.,\s-]*/.test(v)) return 'svg-path';
+  if (/[`{}]|=>|===|!==|\$\{/.test(v)) return 'code';
+  if (CODE_WORDS.test(v)) return 'code';
+  if (/\b[A-Za-z_$][\w$]*\.[A-Za-z_$][\w$]*/.test(v) && !/\b(?:Node|Next|Vue|Nuxt)\.js\b|\be\.g\.|\bi\.e\./.test(v)) return 'code-dotted';
+  if (/\b[A-Za-z_$][\w$]*\([^)\s]*\)/.test(v)) return 'code-call';
+  if (LIBRARY_ERROR.test(v)) return 'library-error';
+  if (LIBRARY_RUNTIME.test(v) || LIBRARY_PHRASE.test(v)) return 'library-runtime';
+  if (!/\s/.test(v) && /^[A-Z][a-z0-9]+(?:[A-Z][a-z0-9]*){2,}$/.test(v)) return 'identifier';
+  if (/^[A-Z0-9_]{8,}$/.test(v)) return 'identifier';
+  if (/[A-Za-z]:\\|(?:^|\s)[~/]\S|https?:\/\//.test(v)) return 'path-url';
+  if (FILE_EXT.test(v)) return 'filename';
+  return null;
+}
 
 function isUiCandidate(v) {
   if (v.length < 2 || v.length > 80) return false;
   const letters = (v.match(/[A-Za-z]/g) || []).length;
   if (letters < 2) return false;
-  if (!/[A-Z]/.test(v)) return false; // 英文界面文案都是句首大写；这条能滤掉整串 tailwind 类名
+  if (!/[A-Z]/.test(v)) return false;
   if (/[\u4e00-\u9fff\u3040-\u30ff]/.test(v)) return false;
   if (!/^[A-Za-z0-9"'(]/.test(v)) return false;
-  if (/[{};<>\\|`^~]/.test(v)) return false;
-  if (CODE_WORDS.test(v)) return false;
-  if (/\w\(/.test(v)) return false; // 函数调用 / CSS 函数
-  if (/^[a-z0-9._-]+$/.test(v)) return false; // 全小写 token / class / id
+  if (/[;<>\\|^~]/.test(v)) return false;
+  if (/\w\(/.test(v)) return false;
+  if (/^[a-z0-9._-]+$/.test(v)) return false;
   if (/\s{2,}/.test(v)) return false;
-  if (/[A-Za-z]{25,}/.test(v)) return false; // 超长无空格 token
-  if (/\d\.\d\.\d/.test(v)) return false; // 版本号
-  if (FILE_EXT.test(v)) return false;
-  if (/^https?:\/\//i.test(v) || /^www\./i.test(v)) return false;
-  if (v.includes('/') && !/\s/.test(v)) return false; // 路径 / URL 片段
-  if (/^[0-9a-f]{12,}$/i.test(v)) return false; // 哈希
-  if (/[A-Za-z0-9+/]{20,}={0,2}$/.test(v) && !/\s/.test(v)) return false; // base64
-  if (!/\s/.test(v) && !/^[A-Z][a-z]/.test(v)) return false; // 单个小写开头的词
+  if (/[A-Za-z]{25,}/.test(v)) return false;
+  if (/\d\.\d\.\d/.test(v)) return false;
+  if (/^[0-9a-f]{12,}$/i.test(v)) return false;
+  if (/[A-Za-z0-9+/]{20,}={0,2}$/.test(v) && !/\s/.test(v)) return false;
+  if (!/\s/.test(v) && !/^[A-Z][a-z]/.test(v)) return false;
   return true;
 }
 
-// 出现位置前 60 个字符若是这些属性名，说明该串几乎肯定是界面文案
-const UI_CONTEXT = /(?:children|placeholder|label|title|aria-label|aria-description|aria-valuetext|alt|tooltip|description|heading|subtitle|summary|hint|emptyState|emptyText|confirmText|cancelText|bodyText)\s*:\s*$/;
+// 界面文案证据：JSX/对象字面量属性名
+const UI_CONTEXT = /(?:children|placeholder|label|title|aria-label|aria-description|aria-valuetext|alt|tooltip|description|heading|subtitle|summary|hint|emptyState|emptyText|confirmText|cancelText|bodyText|message|text)\s*:\s*$/;
 const IDENT_BEFORE = /([A-Za-z_$][\w$]*)\s*[:=]\s*$/;
 
-function uiContextScore(src, offset) {
+// 成句证据：虚词与首尾标点。含虚词的字符串几乎一定是人写的文案。
+const FUNCTION_WORDS = /\b(?:the|a|an|to|of|in|on|for|with|your|you|is|are|was|were|from|when|this|that|these|those|it|its|and|or|not|has|have|can|cannot|will|would|should|may|must|by|be|as|at|if|then|than|all|any|each|every|no|only|also|just|now|here|there)\b/i;
+
+function uiContextScore(src, offset, len) {
   const before = src.slice(Math.max(0, offset - 60), offset);
   const m = IDENT_BEFORE.exec(before);
-  return m && UI_CONTEXT.test(m[1] + ':') ? 1 : 0;
+  let score = 0;
+  if (m && UI_CONTEXT.test(m[1] + ':')) score += 3;
+  const after = src.slice(offset + len + 2, offset + len + 4);
+  if (before.endsWith('>') && after.startsWith('<')) score += 2; // JSX 文本节点
+  return score;
+}
+
+function proseScore(v) {
+  let s = 0;
+  if (FUNCTION_WORDS.test(v)) s += 3;
+  if (/\s/.test(v)) s += 1;
+  if (/[.:!?]$/.test(v)) s += 1;
+  if (/^[A-Z][a-z]/.test(v)) s += 1;
+  return s;
 }
 
 /* ------------------------------------------------------------------ *
- * 3. 词典体检规则
+ * 3. 词典体检
  * ------------------------------------------------------------------ */
 
-// 构建期已经统一过、不应再出现在译文里的术语
-// 常见技术缩写：出现在中文译文里是正常的，不算「未本地化」
 const ACRONYMS = [
   'API', 'CLI', 'SDK', 'URL', 'URI', 'HTTP', 'HTTPS', 'JSON', 'YAML', 'TOML', 'MCP', 'SSO', 'OAuth', 'OIDC',
   'SAML', 'GPU', 'CPU', 'RAM', 'VM', 'OS', 'UI', 'UX', 'DB', 'SSH', 'TLS', 'SSL', 'DNS', 'CDN', 'E2E', 'TTL',
   'JWT', 'BYOK', 'OTP', 'ASCII', 'UTC', 'PNG', 'WebP', 'GiB', 'MB', 'GB', 'KB', 'TB', 'ID', 'AI', 'PR', 'CI',
-  'CD', 'HTML', 'CSS', 'TTS', 'STT', 'PDF', 'CSV', 'XML', 'SQL', 'ION', 'LLM', 'TUI', 'P95', 'P99', 'STDIO',
+  'CD', 'HTML', 'CSS', 'TTS', 'STT', 'PDF', 'CSV', 'XML', 'SQL', 'LLM', 'TUI', 'P95', 'P99', 'STDIO',
   'Enter', 'Ctrl', 'Alt', 'Shift', 'Cmd', 'Esc', 'Tab', 'Space', 'Backspace', 'Delete', 'Return', 'WebSocket',
-  'Webhook', 'Markdown', 'Git', 'Shell', 'Props', 'props', 'URL', 'Home', 'Homebrew', 'npm', 'pnpm', 'npx'
-];
-
-const BANNED_TERMS = [
-  '线程', '话题', '积分', '卡比', '卡皮', '船长', '工作空间', '存储库',
-  '选项卡', '松弛', '克洛德', '双子座', '信用额度', '合并请求请求', '模态'
-];
-
-// 品牌 / 模型名 / 主题名：一律保持英文（构建期不翻译，且人工条目里按原样保留）
-const BRANDS = [
-  'Capy', 'Claude', 'GPT', 'Gemini', 'DeepSeek', 'GitHub', 'Vercel', 'Scrapybara', 'OpenAI', 'Anthropic',
-  'Grok', 'SuperGrok', 'Qwen', 'Kimi', 'MiniMax', 'Codex', 'Copilot', 'Cursor', 'Slack', 'Linear', 'Notion',
-  'Docker', 'Kubernetes', 'PostHog', 'Fireworks', 'DeepInfra', 'Cloudflare', 'Azure', 'AWS', 'Google', 'Microsoft',
-  'Amazon', 'Xiaomi', 'Bing', 'Okta', 'Auth0', 'OneLogin', 'JumpCloud', 'Keycloak', 'Tailscale', 'Tailnet',
-  'Ollama', 'OpenRouter', 'OpenCode', 'Neon', 'Supabase', 'Stripe', 'Zoom', 'Particle', 'Revyl', 'Baseten',
-  'Hunyuan', 'LongCat', 'Hyper', 'Ultra', 'Pro', 'Flash', 'Opus', 'Sonnet', 'Haiku', 'Fable', 'Swarm', 'MCP',
-  'VS Code', 'Modal', 'Drive', 'Capy Drive', 'NVIDIA', 'Apple', 'Windows', 'macOS', 'Linux', 'Android', 'iOS'
+  'Webhook', 'Markdown', 'Git', 'Shell', 'Props', 'props', 'Token', 'Home', 'Homebrew', 'npm', 'pnpm', 'npx'
 ];
 
 function reviewDictionary(dict) {
@@ -184,23 +205,20 @@ function reviewDictionary(dict) {
   const untranslated = [];
   const mixed = [];
   const noise = [];
-
-  const brandLower = BRANDS.map((b) => b.toLowerCase());
+  const brandLower = terms.BRANDS.map((b) => b.toLowerCase());
+  const acronymLower = ACRONYMS.map((a) => a.toLowerCase());
 
   for (const [k, v] of Object.entries(dict)) {
     if (typeof v !== 'string' || !v) continue;
-    for (const term of BANNED_TERMS) {
-      if (v.includes(term)) termHits.push({ key: k, value: v, term });
-    }
-    const identity = v.trim() === k.trim();
-    if (identity) {
-      if (!brandLower.some((b) => k.toLowerCase() === b || k.toLowerCase().startsWith(b + ' '))) {
-        untranslated.push({ key: k, value: v });
-      }
+    for (const t of terms.BANNED) if (v.includes(t.word)) termHits.push({ key: k, value: v, term: t.word, want: t.want });
+    if (v.trim() === k.trim()) {
+      // 品牌、缩写、平台名保持英文是正常的；其余 identity 条目算「没翻」
+      const keepEnglish = acronymLower.includes(k.trim().toLowerCase()) ||
+        brandLower.some((b) => k.toLowerCase() === b || k.toLowerCase().startsWith(b + ' '));
+      if (!keepEnglish) untranslated.push({ key: k, value: v });
       continue;
     }
-    const latin = (v.match(/[A-Za-z][A-Za-z0-9.]{2,}/g) || []);
-    const acronymLower = ACRONYMS.map((a) => a.toLowerCase());
+    const latin = v.match(/[A-Za-z][A-Za-z0-9.]{2,}/g) || [];
     const stray = latin.filter((w) => {
       const lw = w.toLowerCase();
       if (brandLower.some((b) => b.includes(lw))) return false;
@@ -215,34 +233,33 @@ function reviewDictionary(dict) {
 
 function isNoiseKey(k) {
   if (k.length < 2) return true;
-  if (/^[A-Z]{2,}-\d+$/.test(k)) return true; // issue key，如 FAN-12
-  if (/@/.test(k) && /\.[a-z]{2,}$/i.test(k)) return true; // 邮箱
-  if (/\*\*/.test(k) || (/,\*?\*?\//.test(k) && !/\s/.test(k))) return true; // glob / 文件列表
-  if (/^\S+\.(?:yaml|yml|json|toml|lock|md|js|ts|css|html)$/i.test(k)) return true; // 文件名
-  if (/^\s|\s$/.test(k)) return true; // 首尾空格（运行时也会 trim，永远匹配不到）
-  if (/^[^A-Za-z0-9\u4e00-\u9fff]+$/.test(k)) return true; // 纯标点
+  if (/^[A-Z]{2,}-\d+$/.test(k)) return true;
+  if (/@/.test(k) && /\.[a-z]{2,}$/i.test(k)) return true;
+  if (/\*\*/.test(k) || (/,\*?\*?\//.test(k) && !/\s/.test(k))) return true;
+  if (/^\S+\.(?:yaml|yml|json|toml|lock|md|js|ts|css|html)$/i.test(k)) return true;
+  if (/^\s|\s$/.test(k)) return true;
+  if (/^[^A-Za-z0-9\u4e00-\u9fff]+$/.test(k)) return true;
   if (!/[A-Za-z\u4e00-\u9fff]/.test(k)) return true;
   return false;
 }
 
-// 候选分桶：判读「这条到底要不要翻译」
-const COMMON_WORD = /\b(?:Server|Cloud|App|Application|Model|Team|Tool|Token|Key|User|Plan|Page|View|Mode|Space|Deck|Docs?|Settings?|Account|Billing|Pricing|Device|Machine|Agent|Thread|Issue|Project|Drive|Memory|Skill|Plugin|Vision|Image|Video|Audio|File|Data|Store|Pool|Dock|Run|Code|Chat|Search|Login|Dashboard|Status|Error|Warning|Setup|Start|Stop|Select|Enable|Disable|Add|Remove|Update|Delete|Create|Open|Close|Save|Copy|Share|Sync|Test|Build|Deploy|Install|Connect|Link|Home|Back|Next|Done|Edit)\b/i;
+const COMMON_WORD = /\b(?:Server|Cloud|App|Application|Model|Team|Tool|Token|Key|User|Plan|Page|View|Mode|Space|Deck|Docs?|Settings?|Account|Billing|Pricing|Device|Machine|Agent|Thread|Issue|Project|Drive|Memory|Skill|Plugin|Vision|Image|Video|Audio|File|Data|Store|Pool|Dock|Run|Code|Chat|Search|Login|Dashboard|Status|Error|Warning|Setup|Start|Stop|Select|Enable|Disable|Add|Remove|Update|Delete|Create|Open|Close|Save|Copy|Share|Sync|Test|Build|Deploy|Install|Connect|Link|Home|Back|Next|Done|Edit|Review|Branch|Commit|Preview|Workspace|Member|Invite|Billing|Card|Sheet|Filter|Sort|Label|Note|Event|Reply|Mention|Draft|Merge)\b/i;
 
-function classifyCandidate(key, brands) {
+function classifyCandidate(key) {
   if (/^\s|\s$/.test(key)) return 'fragment';
-  if (/(?:\u2026|\.\.\.)$/.test(key) && key.length < 12) return 'fragment';
+  if (/(?:\u2026|\.\.\.)$/.test(key) && key.length < 14) return 'fragment';
   const tokens = key.replace(/[()[\]{}"']/g, ' ').split(/\s+/).filter(Boolean);
-  const brandSet = new Set(brands.map((b) => b.toLowerCase()));
+  const brandSet = new Set(terms.BRANDS.concat(['MCP', 'API', 'SDK', 'CLI', 'PR']).map((b) => b.toLowerCase()));
   const allBrandish = tokens.length > 0 && tokens.every((t) => {
     const clean = t.replace(/[.,:;!?…]+$/, '');
     if (!clean) return true;
     if (brandSet.has(clean.toLowerCase())) return true;
-    if (/^[A-Z0-9]{2,}[0-9.]*$/.test(clean)) return true; // 缩写 / 模型编号
-    if (/^[a-z0-9-]+$/.test(clean) && /[-./]/.test(clean)) return true; // 标识符
+    if (/^[A-Z0-9]{2,}[0-9.]*$/.test(clean)) return true;
+    if (/^[a-z0-9-]+$/.test(clean) && /[-./]/.test(clean)) return true;
     return false;
   });
   if (allBrandish && !COMMON_WORD.test(key)) return 'keepEnglish';
-  if (/\d/.test(key) || /[$%]|#\d/.test(key)) return 'dynamic';
+  if (/^[\d$%#]/.test(key) || /^\d/.test(key)) return 'dynamic';
   return 'prose';
 }
 
@@ -277,7 +294,7 @@ function parseArgs(argv) {
     top: 50,
     maxBytes: 8 * 1024 * 1024,
     excludes: [],
-    includeAsar: false,
+    includeAsar: true,
     json: false
   };
   for (let i = 0; i < argv.length; i++) {
@@ -287,6 +304,7 @@ function parseArgs(argv) {
     else if (a === '--top') opts.top = Number(argv[++i]) || opts.top;
     else if (a === '--max-bytes') opts.maxBytes = Number(argv[++i]) || opts.maxBytes;
     else if (a === '--exclude') opts.excludes.push(argv[++i]);
+    else if (a === '--no-asar') opts.includeAsar = false;
     else if (a === '--include-asar') opts.includeAsar = true;
     else if (a === '--json') opts.json = true;
     else if (a === '--help' || a === '-h') {
@@ -319,7 +337,7 @@ function run(opts) {
   const { dict, rules, meta } = loadDict();
   const excludes = DEFAULT_EXCLUDES.concat(opts.excludes);
 
-  let files = walk(resourcesDir, []).filter((f) => {
+  const files = walk(resourcesDir, []).filter((f) => {
     if (excludes.some((x) => f.includes(x))) return false;
     try {
       return fs.statSync(f).size <= opts.maxBytes;
@@ -330,9 +348,31 @@ function run(opts) {
   files.sort();
 
   const candidates = new Map(); // key -> { count, ctx, files:Set }
+  const noise = new Map(); // reason -> count
   let literalCount = 0;
   let totalBytes = 0;
   const fileStats = [];
+
+  const collect = (src, label) => {
+    const lits = extractLiterals(src);
+    literalCount += lits.length;
+    let local = 0;
+    for (const { value, offset } of lits) {
+      if (!isUiCandidate(value)) continue;
+      const nr = noiseReason(value);
+      if (nr) {
+        noise.set(nr, (noise.get(nr) || 0) + 1);
+        continue;
+      }
+      local++;
+      const rec = candidates.get(value) || { count: 0, ctx: 0, files: new Set() };
+      rec.count++;
+      rec.ctx += uiContextScore(src, offset, value.length);
+      rec.files.add(label);
+      candidates.set(value, rec);
+    }
+    return local;
+  };
 
   for (const file of files) {
     let src;
@@ -342,19 +382,8 @@ function run(opts) {
       continue;
     }
     totalBytes += src.length;
-    const lits = extractLiterals(src);
-    literalCount += lits.length;
-    let localCandidates = 0;
-    for (const { value, offset } of lits) {
-      if (!isUiCandidate(value)) continue;
-      localCandidates++;
-      const rec = candidates.get(value) || { count: 0, ctx: 0, files: new Set() };
-      rec.count++;
-      rec.ctx += uiContextScore(src, offset);
-      rec.files.add(path.relative(resourcesDir, file));
-      candidates.set(value, rec);
-    }
-    fileStats.push({ file: path.relative(resourcesDir, file), bytes: src.length, candidates: localCandidates });
+    const n = collect(src, path.relative(resourcesDir, file));
+    fileStats.push({ file: path.relative(resourcesDir, file), bytes: src.length, candidates: n });
   }
 
   let asarNote = null;
@@ -364,64 +393,55 @@ function run(opts) {
       // asar 是不压缩的归档，直接按 latin1 读出来抽串即可（只读）
       const src = fs.readFileSync(asar).toString('latin1');
       totalBytes += src.length;
-      const lits = extractLiterals(src);
-      literalCount += lits.length;
-      for (const { value, offset } of lits) {
-        if (!isUiCandidate(value)) continue;
-        const rec = candidates.get(value) || { count: 0, ctx: 0, files: new Set() };
-        rec.count++;
-        rec.ctx += uiContextScore(src, offset);
-        rec.files.add('app.asar');
-        candidates.set(value, rec);
-      }
+      collect(src, 'app.asar');
       asarNote = `app.asar 已计入（${(src.length / 1e6).toFixed(1)}MB，主进程文案，DOM 运行时通常翻不到）`;
     }
   }
 
   const rows = [];
   for (const [key, rec] of candidates) {
-    const exact = dict[key] !== undefined;
-    let byRule = false;
-    if (!exact) {
-      for (const r of rules) {
-        r.re.lastIndex = 0;
-        if (r.re.test(key)) {
-          byRule = true;
-          break;
-        }
-      }
-    }
-    rows.push({ key, count: rec.count, ctx: rec.ctx, files: rec.files.size, covered: exact ? 'dict' : byRule ? 'rule' : 'none' });
+    let covered = 'none';
+    if (dict[key] !== undefined) covered = 'dict';
+    else if (rules.some((r) => { r.re.lastIndex = 0; return r.re.test(key); })) covered = 'rule';
+    const asarOnly = rec.files.size === 1 && rec.files.has("app.asar");
+    rows.push({ key, count: rec.count, ctx: rec.ctx, files: rec.files.size, covered, asarOnly });
   }
 
   const coveredDict = rows.filter((r) => r.covered === 'dict');
   const coveredRule = rows.filter((r) => r.covered === 'rule');
   const uncovered = rows.filter((r) => r.covered === 'none');
-
   const occTotal = rows.reduce((s, r) => s + r.count, 0);
   const occCovered = coveredDict.reduce((s, r) => s + r.count, 0) + coveredRule.reduce((s, r) => s + r.count, 0);
 
-  for (const r of uncovered) r.bucket = classifyCandidate(r.key, BRANDS);
   const buckets = { prose: 0, dynamic: 0, keepEnglish: 0, fragment: 0 };
-  for (const r of uncovered) buckets[r.bucket]++;
+  for (const r of uncovered) {
+    r.bucket = classifyCandidate(r.key);
+    r.prose = proseScore(r.key);
+    r.score = r.ctx + r.prose * 2 + (r.files > 1 ? 2 : 0) + Math.min(r.count, 5) + (r.asarOnly ? 0 : 2);
+    buckets[r.bucket]++;
+  }
 
-  uncovered.sort((a, b) => b.ctx - a.ctx || b.count - a.count || a.key.localeCompare(b.key));
-  const actionable = uncovered.filter((r) => r.bucket === 'prose' || r.bucket === 'dynamic');
-  actionable.sort((a, b) => b.ctx - a.ctx || b.count - a.count || a.key.localeCompare(b.key));
+  const actionable = uncovered
+    .filter((r) => r.bucket === 'prose' || r.bucket === 'dynamic')
+    .sort((a, b) => b.score - a.score || b.count - a.count || a.key.localeCompare(b.key));
+  const highConfidence = actionable.filter((r) => r.prose >= 4 || r.ctx >= 3);
+
+  const rendererRows = rows.filter((r) => !r.asarOnly);
+  const rendererCovered = rendererRows.filter((r) => r.covered !== "none").length;
+  const asarOnlyRows = rows.filter((r) => r.asarOnly);
 
   const review = reviewDictionary(dict);
-  const dictKeys = Object.keys(dict);
   const seenKeys = new Set(rows.map((r) => r.key));
-  const neverSeen = dictKeys.filter((k) => !seenKeys.has(k));
+  const neverSeen = Object.keys(dict).filter((k) => !seenKeys.has(k));
 
-  const result = {
+  return {
     generatedAt: new Date().toISOString(),
     resourcesDir,
     dictFile: DICT_FILE,
     dictMeta: meta,
     asarNote,
     scan: {
-      files: files.length,
+      files: files.length + (asarNote ? 1 : 0),
       megabytes: +(totalBytes / 1e6).toFixed(1),
       literals: literalCount,
       candidates: rows.length,
@@ -430,16 +450,23 @@ function run(opts) {
       uncovered: uncovered.length,
       coverageByDistinct: rows.length ? +((100 * (coveredDict.length + coveredRule.length)) / rows.length).toFixed(2) : 0,
       coverageByOccurrence: occTotal ? +((100 * occCovered) / occTotal).toFixed(2) : 0,
+      rendererCandidates: rendererRows.length,
+      rendererCovered,
+      rendererUncovered: rendererRows.length - rendererCovered,
+      rendererCoverageByDistinct: rendererRows.length ? +((100 * rendererCovered) / rendererRows.length).toFixed(2) : 0,
+      asarOnlyCandidates: asarOnlyRows.length,
+      noiseSkipped: [...noise.values()].reduce((a, b) => a + b, 0),
+      noiseByReason: Object.fromEntries([...noise.entries()].sort((a, b) => b[1] - a[1])),
       buckets
     },
-    buckets,
     topUncovered: actionable.slice(0, opts.top),
     topProse: actionable.filter((r) => r.bucket === 'prose').slice(0, opts.top),
     topDynamic: actionable.filter((r) => r.bucket === 'dynamic').slice(0, opts.top),
-    uncoveredCount: uncovered.length,
+    highConfidenceCount: highConfidence.length,
+    highConfidence: highConfidence.slice(0, Math.max(opts.top, 500)),
     uncoveredAll: actionable,
     dictionaryReview: {
-      entries: dictKeys.length,
+      entries: Object.keys(dict).length,
       bannedTerms: review.termHits,
       untranslated: review.untranslated,
       mixedLatin: review.mixed,
@@ -449,7 +476,6 @@ function run(opts) {
     },
     files: fileStats.filter((f) => f.candidates > 0).sort((a, b) => b.candidates - a.candidates).slice(0, 20)
   };
-  return result;
 }
 
 /* ------------------------------------------------------------------ *
@@ -472,21 +498,23 @@ function renderMarkdown(r, top) {
   lines.push('| --- | --- |');
   lines.push(`| 扫描文件 | ${s.files} 个（${s.megabytes}MB） |`);
   lines.push(`| 字符串字面量 | ${s.literals} |`);
+  lines.push(`| 非界面噪声（已剔除） | ${s.noiseSkipped} |`);
   lines.push(`| UI 形态候选（去重） | ${s.candidates} |`);
   lines.push(`| 词典精确命中 | ${s.coveredByDict}（${s.coverageByDistinct}% 去重口径） |`);
   lines.push(`| 规则命中 | ${s.coveredByRule} |`);
   lines.push(`| **未覆盖** | **${s.uncovered}**（按出现次数计覆盖率 ${s.coverageByOccurrence}%） |`);
   lines.push('');
-  if (s.buckets) {
-    lines.push(`未覆盖候选分桶：可直接入典的散文/标签 ${s.buckets.prose}，需要规则覆盖的动态文案 ${s.buckets.dynamic}，品牌/型号（应保持英文）${s.buckets.keepEnglish}，拼接碎片 ${s.buckets.fragment}。下表只列前两类。`);
-    lines.push('');
-  }
+  lines.push(`未覆盖候选分桶：可直接入典的散文/标签 ${s.buckets.prose}，需要规则覆盖的动态文案 ${s.buckets.dynamic}，品牌/型号（应保持英文）${s.buckets.keepEnglish}，拼接碎片 ${s.buckets.fragment}。其中高置信度 ${r.highConfidenceCount} 条（有 JSX 属性/文本节点位置证据，或含成句虚词）。`);
+  lines.push('');
+  const noiseTop = Object.entries(s.noiseByReason).slice(0, 8).map(([k, v]) => `${k} ${v}`).join('、');
+  if (noiseTop) lines.push(`剔除的噪声类型：${noiseTop}。`);
+  lines.push('');
   lines.push(`## 二、未覆盖候选 Top ${top}`);
   lines.push('');
-  lines.push('| # | 频次 | UI 上下文 | 文件数 | 候选文案 |');
-  lines.push('| --- | --- | --- | --- | --- |');
+  lines.push('| # | 评分 | 频次 | UI 上下文 | 文件数 | 候选文案 |');
+  lines.push('| --- | --- | --- | --- | --- | --- |');
   r.topUncovered.slice(0, top).forEach((c, i) => {
-    lines.push(`| ${i + 1} | ${c.count} | ${c.ctx} | ${c.files} | ${c.key.replace(/\|/g, '\\|')} |`);
+    lines.push(`| ${i + 1} | ${c.score} | ${c.count} | ${c.ctx} | ${c.files} | ${c.key.replace(/\|/g, '\\|')} |`);
   });
   lines.push('');
   lines.push('## 三、词典体检');
@@ -505,7 +533,7 @@ function renderMarkdown(r, top) {
     for (const it of items.slice(0, top)) lines.push(`- ${fmt(it)}`);
     lines.push('');
   };
-  section('术语残留', r.dictionaryReview.bannedTerms, (x) => `\`${x.key}\` → ${x.value}（含「${x.term}」）`);
+  section('术语残留', r.dictionaryReview.bannedTerms, (x) => `\`${x.key}\` → ${x.value}（含「${x.term}」，应为「${x.want}」）`);
   section('未翻译条目', r.dictionaryReview.untranslated, (x) => `\`${x.key}\``);
   section('译文混入非品牌英文', r.dictionaryReview.mixedLatin, (x) => `\`${x.key}\` → ${x.value}（${x.latin.join(', ')}）`);
   section('疑似噪声键', r.dictionaryReview.noiseKeys, (x) => `\`${x.key}\` → ${x.value}`);
@@ -526,18 +554,20 @@ function main() {
       generatedAt: result.generatedAt,
       scan: result.scan,
       topUncovered: result.uncoveredAll,
+      highConfidence: result.highConfidence,
       dictionaryReview: result.dictionaryReview
     }, null, 2));
     console.log('明细已写入', opts.out);
   }
   const s = result.scan;
-  console.log(`扫描：${s.files} 个文件 / ${s.megabytes}MB / ${s.literals} 个字面量`);
+  console.log(`扫描：${s.files} 个文件 / ${s.megabytes}MB / ${s.literals} 个字面量（剔除噪声 ${s.noiseSkipped}）`);
   console.log(`候选：${s.candidates} 个（词典命中 ${s.coveredByDict}，规则命中 ${s.coveredByRule}，未覆盖 ${s.uncovered}）`);
   console.log(`覆盖率：去重 ${s.coverageByDistinct}% / 按出现次数 ${s.coverageByOccurrence}%`);
+  console.log(`分桶：散文 ${s.buckets.prose} / 动态 ${s.buckets.dynamic} / 保持英文 ${s.buckets.keepEnglish} / 碎片 ${s.buckets.fragment}；高置信度 ${result.highConfidenceCount}`);
   console.log(`词典体检：术语残留 ${result.dictionaryReview.bannedTerms.length}，未翻译 ${result.dictionaryReview.untranslated.length}，混入英文 ${result.dictionaryReview.mixedLatin.length}，噪声键 ${result.dictionaryReview.noiseKeys.length}`);
   console.log(`\n未覆盖候选 Top ${opts.top}：`);
   for (const c of result.topUncovered.slice(0, opts.top)) {
-    console.log(`${String(c.count).padStart(4)}  ctx=${String(c.ctx).padStart(3)}  ${c.key}`);
+    console.log(`${String(c.score).padStart(3)}  ×${String(c.count).padStart(2)}  ctx=${c.ctx}  ${c.key}`);
   }
 }
 
@@ -550,4 +580,4 @@ if (require.main === module) {
   }
 }
 
-module.exports = { extractLiterals, isUiCandidate, reviewDictionary, isNoiseKey };
+module.exports = { extractLiterals, isUiCandidate, noiseReason, reviewDictionary, isNoiseKey, classifyCandidate, run };
