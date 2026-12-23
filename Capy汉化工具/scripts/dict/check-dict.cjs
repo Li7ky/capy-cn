@@ -366,6 +366,8 @@ function runChecks(paths = DEFAULT_PATHS, options = {}) {
       if (!key.trim()) add('error', rel, 'empty-key', key, '键为空');
       if (key !== key.trim()) add('error', rel, 'key-whitespace', key, '键首尾有空白');
       if (!value.trim()) add('error', rel, 'empty-value', key, '译文为空');
+      if (value !== value.trim()) add('error', rel, 'value-whitespace', key, '译文首尾有空白');
+      if (value.includes('\r')) add('error', rel, 'value-cr', key, '译文含 \\r');
       if (countNewlines(value) !== countNewlines(key)) {
         add('error', rel, 'value-newline', key, '译文换行数与原文不一致');
       }

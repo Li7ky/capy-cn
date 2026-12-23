@@ -133,17 +133,23 @@ test('体检器能在人造坏数据上抓到每一类问题', (t) => {
       'Empty value': '',
       'Trailing key ': '尾部空格的键',
       'Multi\nline': '单行译文',
-      'Spaced value': '  前后有空白  '
+      'Spaced value': '重复键的宿主',
+      'Padded value': '  前后有空白  ',
+      'Carriage value': '带回车\r的译文'
     }
   };
   // 手工写入一份带重复键的 JSON（JSON.parse 会静默保留最后一个，所以必须靠文本扫描）
   const raw = JSON.stringify(brokenDict, null, 2).replace(
-    '"Spaced value": "  前后有空白  "',
-    '"Spaced value": "  前后有空白  ",\n    "Spaced value": "重复键"'
+    '"Spaced value": "重复键的宿主"',
+    '"Spaced value": "重复键的宿主",\n    "Spaced value": "重复键"'
   );
   fs.writeFileSync(dictFile, raw, 'utf8');
   writeJson(rulesFile, [['^(unclosed$', '', '替换串']]);
-  writeJson(manualFile, { 'New thread': '新建会话', 'Only in manual': '只写在人工源里' });
+  writeJson(manualFile, {
+    'New thread': '新建会话',
+    'Only in manual': '只写在人工源里',
+    'Padded manual': ' 人工源首尾有空白 '
+  });
 
   const result = checker.runChecks(
     { dict: dictFile, rules: rulesFile, manual: [manualFile], mtCache: null },
@@ -159,6 +165,7 @@ test('体检器能在人造坏数据上抓到每一类问题', (t) => {
     'empty-value',
     'key-whitespace',
     'value-whitespace',
+    'value-cr',
     'value-newline',
     'duplicate-key',
     'stale-build',
@@ -169,12 +176,13 @@ test('体检器能在人造坏数据上抓到每一类问题', (t) => {
 
   // 每个坏键都能被指出来
   const flaggedKeys = new Set(result.errors.map((e) => e.key));
-  for (const key of ['Thread list', 'Slack', 'Qwen', 'Empty value', 'Trailing key ', 'Multi\nline']) {
+  for (const key of ['Thread list', 'Slack', 'Qwen', 'Empty value', 'Trailing key ', 'Multi\nline', 'Carriage value']) {
     assert.ok(flaggedKeys.has(key), `没有指出坏键：${JSON.stringify(key)}`);
   }
   assert.ok(flaggedKeys.has('Only in manual'), '人工源里新增但未构建的键应被指出');
-  assert.ok(flaggedKeys.has('Trailing key '), '重复键应被指出');
-  assert.ok(flaggedKeys.has('Spaced value'), '译文首尾空白应被指出');
+  assert.ok(flaggedKeys.has('Spaced value'), '重复键应被指出');
+  assert.ok(flaggedKeys.has('Padded value'), '构建产物译文首尾空白应被指出');
+  assert.ok(flaggedKeys.has('Padded manual'), '人工源译文首尾空白应被指出');
 });
 
 test('登记过的已知问题在严格模式下判失败、常规模式下只提示', () => {
