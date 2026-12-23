@@ -42,6 +42,11 @@ test('buildRuntimeSource 产出完整注入标记、全部词条与规则', () =
   const source = runtime.buildRuntimeSource(SAMPLE_DICT, SAMPLE_RULES, SAMPLE_META);
 
   assert.ok(source.startsWith('/* CAPY-ZH-CN:START'), '注入块必须以 START 标记开头');
+  // 标记里的版本号必须与代码导出的运行时版本一致，否则 parseInjectedMeta 读到的就是假版本
+  assert.ok(
+    source.startsWith(`/* CAPY-ZH-CN:START | runtime v${runtime.RUNTIME_VERSION}`),
+    'START 标记的版本号必须等于 runtime.RUNTIME_VERSION'
+  );
   assert.match(source, /\/\* CAPY-ZH-CN:END \*\/\s*$/, '注入块必须以 END 标记结尾');
   assert.equal(runtime.hasInjection(source), true);
 
@@ -74,7 +79,7 @@ test('buildRuntimeSource 对真实词典可用：条目数与 meta.entries 一�
 
   assert.equal(runtime.hasInjection(source), true);
   const meta = runtime.parseInjectedMeta(source);
-  assert.deepEqual(meta, { runtimeVersion: '1.0.0', entries });
+  assert.deepEqual(meta, { runtimeVersion: runtime.RUNTIME_VERSION, entries });
   assert.ok(source.includes(JSON.stringify(dict)));
   assert.doesNotThrow(() => new vm.Script(source));
 });
@@ -132,7 +137,7 @@ test('parseInjectedMeta 未注入时返回 null，注入后可读到版本与条
   assert.equal(runtime.hasInjection('function boot() {}\n'), false);
 
   const meta = runtime.parseInjectedMeta(source);
-  assert.equal(meta.runtimeVersion, '1.0.0');
+  assert.equal(meta.runtimeVersion, runtime.RUNTIME_VERSION);
   assert.equal(meta.entries, 4);
 });
 

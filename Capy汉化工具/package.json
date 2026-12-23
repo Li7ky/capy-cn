@@ -14,7 +14,8 @@
     "dict:check": "node scripts/dict/check-dict.cjs",
     "test": "node --test tests/",
     "check": "node --check src/main.cjs && node --check src/preload.cjs && node --check src/core/capy.cjs && node --check src/core/dictionary.cjs && node --check src/core/runtime.cjs",
-    "icons": "node scripts/make-icons.cjs"
+    "icons": "node scripts/make-icons.cjs",
+    "bench:runtime": "electron tests/runtime-bench.cjs"
   },
   "devDependencies": {
     "electron": "^38.0.0",
