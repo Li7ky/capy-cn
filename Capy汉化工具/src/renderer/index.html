@@ -1,0 +1,255 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Capy 汉化工具</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <svg xmlns="http://www.w3.org/2000/svg" style="display:none">
+    <symbol id="i-grid" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1.8"/><rect x="14" y="3" width="7" height="7" rx="1.8"/><rect x="3" y="14" width="7" height="7" rx="1.8"/><rect x="14" y="14" width="7" height="7" rx="1.8"/></symbol>
+    <symbol id="i-book" viewBox="0 0 24 24"><path d="M4 5.5A2.5 2.5 0 0 1 6.5 3H20v15H6.5A2.5 2.5 0 0 0 4 20.5z"/><path d="M4 20.5A2.5 2.5 0 0 1 6.5 18H20v3H6.5A2.5 2.5 0 0 1 4 20.5z"/></symbol>
+    <symbol id="i-sliders" viewBox="0 0 24 24"><path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="18" r="2"/></symbol>
+    <symbol id="i-help" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M9.5 9a2.5 2.5 0 1 1 3.6 2.2c-.7.4-1.1.9-1.1 1.8"/><circle cx="12" cy="17" r=".8" fill="currentColor" stroke="none"/></symbol>
+    <symbol id="i-bolt" viewBox="0 0 24 24"><path d="M13 2 4 14h6l-1 8 9-12h-6z"/></symbol>
+    <symbol id="i-restore" viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 3-6.7"/><path d="M3 4v5h5"/></symbol>
+    <symbol id="i-play" viewBox="0 0 24 24"><path d="M7 4.5v15l12-7.5z"/></symbol>
+    <symbol id="i-stop" viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="2"/></symbol>
+    <symbol id="i-refresh" viewBox="0 0 24 24"><path d="M20 12a8 8 0 1 1-2.3-5.6"/><path d="M20 4v5h-5"/></symbol>
+    <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></symbol>
+    <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+    <symbol id="i-left" viewBox="0 0 24 24"><path d="m15 5-7 7 7 7"/></symbol>
+    <symbol id="i-right" viewBox="0 0 24 24"><path d="m9 5 7 7-7 7"/></symbol>
+    <symbol id="i-folder" viewBox="0 0 24 24"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></symbol>
+    <symbol id="i-check" viewBox="0 0 24 24"><path d="m5 12 5 5 9-10"/></symbol>
+    <symbol id="i-x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></symbol>
+    <symbol id="i-trash" viewBox="0 0 24 24"><path d="M4 7h16M9 7V4h6v3M7 7l1 13h8l1-13"/></symbol>
+    <symbol id="i-edit" viewBox="0 0 24 24"><path d="M4 20h4L19 9l-4-4L4 16z"/><path d="m13.5 6.5 4 4"/></symbol>
+    <symbol id="i-shield" viewBox="0 0 24 24"><path d="M12 3 4 6v6c0 5 3.5 8 8 9 4.5-1 8-4 8-9V6z"/><path d="m8.5 12 2.5 2.5 4.5-5"/></symbol>
+    <symbol id="i-spark" viewBox="0 0 24 24"><path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z"/><path d="M19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8z"/></symbol>
+    <symbol id="i-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v6"/><circle cx="12" cy="7.5" r=".8" fill="currentColor" stroke="none"/></symbol>
+    <symbol id="i-layers" viewBox="0 0 24 24"><path d="m12 3 9 5-9 5-9-5z"/><path d="m3 13 9 5 9-5"/></symbol>
+  </svg>
+
+  <div class="drag-strip"></div>
+  <div class="backdrop-orbs" aria-hidden="true"><i class="orb a"></i><i class="orb b"></i><i class="orb c"></i></div>
+
+  <div class="app">
+    <aside class="sidebar">
+      <div class="brand">
+        <img src="logo.svg" class="brand-logo" alt="">
+        <div class="brand-text">
+          <div class="brand-name">Capy 汉化工具</div>
+          <div class="brand-sub">Localization Studio</div>
+        </div>
+      </div>
+
+      <nav class="nav" id="nav">
+        <button class="nav-item active" data-page="overview"><svg class="ic"><use href="#i-grid"/></svg><span>概览</span></button>
+        <button class="nav-item" data-page="dict"><svg class="ic"><use href="#i-book"/></svg><span>词典管理</span></button>
+        <button class="nav-item" data-page="settings"><svg class="ic"><use href="#i-sliders"/></svg><span>设置</span></button>
+        <button class="nav-item" data-page="help"><svg class="ic"><use href="#i-help"/></svg><span>帮助与原理</span></button>
+      </nav>
+
+      <div class="side-card" id="sideCard">
+        <div class="side-card-top">
+          <span class="status-dot" id="sideDot"></span>
+          <span class="side-card-title" id="sideCapyName">正在检测 Capy…</span>
+        </div>
+        <div class="side-card-meta" id="sideCapyMeta">请稍候</div>
+      </div>
+      <div class="side-version">v1.0.0 · 纯本地运行</div>
+    </aside>
+
+    <main class="main">
+      <header class="topbar">
+        <div>
+          <h1 id="pageTitle">概览</h1>
+          <p id="pageSub">让 Capy 桌面端说中文</p>
+        </div>
+        <div class="topbar-right">
+          <span class="pill" id="statusPill">检测中…</span>
+          <button class="icon-btn" id="btnRefresh" title="刷新状态"><svg class="ic"><use href="#i-refresh"/></svg></button>
+        </div>
+      </header>
+
+      <div class="content" id="content">
+        <!-- ============ 概览 ============ -->
+        <section class="page active" id="page-overview">
+          <div class="hero card" id="hero">
+            <div class="hero-main">
+              <div class="hero-eyebrow"><span class="pulse-dot"></span><span id="heroEyebrow">Capy 桌面端 · 简体中文</span></div>
+              <h2 id="heroTitle">让 Capy 说中文</h2>
+              <p class="hero-desc" id="heroDesc">一键注入中文本地化运行时，把 Capy 界面文案实时翻译为简体中文。</p>
+              <div class="hero-meta" id="heroMeta"></div>
+              <div class="hero-actions">
+                <button class="btn btn-primary btn-lg" id="btnApply"><svg class="ic"><use href="#i-bolt"/></svg><span id="btnApplyLabel">一键汉化</span></button>
+                <button class="btn btn-ghost btn-lg" id="btnRestore"><svg class="ic"><use href="#i-restore"/></svg><span>还原原版</span></button>
+                <button class="btn btn-ghost btn-lg" id="btnLaunch"><svg class="ic"><use href="#i-play"/></svg><span id="btnLaunchLabel">启动 Capy</span></button>
+              </div>
+              <div class="progress" id="progress" hidden>
+                <div class="progress-head"><span id="progressText">准备中…</span><span id="progressPct">0%</span></div>
+                <div class="progress-track"><div class="progress-bar" id="progressBar"></div></div>
+              </div>
+            </div>
+            <div class="hero-art">
+              <div class="ring" id="statusRing">
+                <div class="ring-inner"><img src="logo.svg" alt=""></div>
+              </div>
+              <div class="hero-version" id="heroVersion">Capy —</div>
+            </div>
+          </div>
+
+          <div class="stats">
+            <div class="stat card">
+              <div class="stat-icon amber"><svg class="ic"><use href="#i-book"/></svg></div>
+              <div class="stat-body"><div class="stat-label">词典词条</div><div class="stat-value" id="statEntries">—</div><div class="stat-sub" id="statEntriesSub">—</div></div>
+            </div>
+            <div class="stat card">
+              <div class="stat-icon teal"><svg class="ic"><use href="#i-layers"/></svg></div>
+              <div class="stat-body"><div class="stat-label">匹配规则</div><div class="stat-value" id="statRules">—</div><div class="stat-sub">动态数量 / 时间 / 筛选条件</div></div>
+            </div>
+            <div class="stat card">
+              <div class="stat-icon green"><svg class="ic"><use href="#i-shield"/></svg></div>
+              <div class="stat-body"><div class="stat-label">原版备份</div><div class="stat-value" id="statBackup">—</div><div class="stat-sub" id="statBackupSub">—</div></div>
+            </div>
+          </div>
+
+          <div class="grid-2">
+            <div class="card panel">
+              <div class="panel-head"><h3>工作原理</h3><span class="tag">安全 · 可还原</span></div>
+              <ol class="steps">
+                <li><span class="step-no">1</span><div><b>定位界面脚本</b><p>自动找到 Capy 安装目录下的 <code>resources/renderer/acquisition.v1.js</code>。</p></div></li>
+                <li><span class="step-no">2</span><div><b>备份原版文件</b><p>按 Capy 版本保存一份原始脚本，随时可以一键还原。</p></div></li>
+                <li><span class="step-no">3</span><div><b>注入中文运行时</b><p>只追加同源翻译脚本，通过界面文本匹配替换为中文，不改动业务逻辑。</p></div></li>
+                <li><span class="step-no">4</span><div><b>重启并校验</b><p>关闭正在运行的 Capy 并重新启动，写入内容哈希校验通过后生效。</p></div></li>
+              </ol>
+            </div>
+            <div class="card panel">
+              <div class="panel-head"><h3>最近操作</h3><button class="link-btn" id="btnOpenData">打开数据目录</button></div>
+              <div class="log-list" id="logList"><div class="log-empty">暂无操作记录</div></div>
+            </div>
+          </div>
+        </section>
+
+        <!-- ============ 词典管理 ============ -->
+        <section class="page" id="page-dict">
+          <div class="dict-toolbar card">
+            <div class="search-box">
+              <svg class="ic"><use href="#i-search"/></svg>
+              <input id="dictSearch" type="text" placeholder="搜索英文原文或中文译文…" spellcheck="false" autocomplete="off">
+            </div>
+            <div class="seg" id="dictFilter">
+              <button class="seg-btn active" data-filter="all">全部</button>
+              <button class="seg-btn" data-filter="manual">人工精校</button>
+              <button class="seg-btn" data-filter="auto">机器翻译</button>
+              <button class="seg-btn" data-filter="custom">自定义</button>
+            </div>
+            <button class="btn btn-primary" id="btnAddEntry"><svg class="ic"><use href="#i-plus"/></svg>新增词条</button>
+          </div>
+
+          <div class="dict-note" id="dictNote" hidden>
+            <svg class="ic"><use href="#i-info"/></svg>
+            <span id="dictNoteText">词典已修改。点击“重新应用”后，新的译文才会写入 Capy。</span>
+            <button class="btn btn-sm btn-primary" id="btnDictReapply">重新应用</button>
+          </div>
+
+          <div class="card table-card">
+            <div class="table-head-row">
+              <div class="table-meta" id="dictMeta">正在加载词典…</div>
+            </div>
+            <div class="table-wrap">
+              <table class="dict-table">
+                <thead><tr><th class="col-en">英文原文</th><th class="col-zh">中文译文</th><th class="col-src">来源</th><th class="col-act">操作</th></tr></thead>
+                <tbody id="dictBody"></tbody>
+              </table>
+              <div class="table-empty" id="dictEmpty" hidden>没有匹配的词条，换个关键词试试。</div>
+            </div>
+            <div class="pager">
+              <button class="icon-btn" id="pagePrev" title="上一页"><svg class="ic"><use href="#i-left"/></svg></button>
+              <span id="pageInfo">第 1 / 1 页</span>
+              <button class="icon-btn" id="pageNext" title="下一页"><svg class="ic"><use href="#i-right"/></svg></button>
+            </div>
+          </div>
+        </section>
+
+        <!-- ============ 设置 ============ -->
+        <section class="page" id="page-settings">
+          <div class="card setting-card">
+            <div class="setting-head"><h3>Capy 安装目录</h3><p>工具会自动检测默认安装位置；也可以手动指定包含 <code>Capy.exe</code> 的目录。</p></div>
+            <div class="path-row">
+              <input id="capyDirInput" type="text" spellcheck="false" placeholder="例如 C:\Users\你\AppData\Local\Programs\Capy">
+              <button class="btn btn-primary" id="btnSaveDir">保存</button>
+              <button class="btn btn-ghost" id="btnAutoDetect">自动检测</button>
+            </div>
+            <div class="path-hint" id="capyDirHint"></div>
+          </div>
+
+          <div class="card setting-card">
+            <div class="setting-head"><h3>操作选项</h3><p>控制一键汉化 / 还原时的自动化行为。</p></div>
+            <label class="toggle-row"><div><b>汉化完成后自动启动 Capy</b><span>写入校验通过后自动打开 Capy，直接看到中文界面。</span></div><input type="checkbox" class="switch" data-setting="autoLaunchAfterApply"><i class="switch-ui"></i></label>
+            <label class="toggle-row"><div><b>还原后自动启动 Capy</b><span>还原为英文原版后自动打开 Capy。</span></div><input type="checkbox" class="switch" data-setting="autoLaunchAfterRestore"><i class="switch-ui"></i></label>
+            <label class="toggle-row"><div><b>操作前自动关闭正在运行的 Capy</b><span>关闭主进程及其子进程（包括托盘），避免文件占用导致写入失败。</span></div><input type="checkbox" class="switch" data-setting="autoCloseCapy"><i class="switch-ui"></i></label>
+          </div>
+
+          <div class="card setting-card">
+            <div class="setting-head"><h3>数据与备份</h3><p>所有数据均保存在本机，不会上传到任何服务器。</p></div>
+            <div class="kv-row"><span>数据目录</span><code id="dataDirText">—</code><button class="btn btn-sm btn-ghost" data-open="data">打开</button></div>
+            <div class="kv-row"><span>原版备份目录</span><code id="backupDirText">—</code><button class="btn btn-sm btn-ghost" data-open="backup">打开</button></div>
+            <div class="kv-row"><span>Capy 安装目录</span><code id="capyDirText">—</code><button class="btn btn-sm btn-ghost" data-open="capy">打开</button></div>
+            <div class="kv-row"><span>工具版本</span><span class="kv-value">1.0.0</span><span></span></div>
+            <div class="kv-row"><span>词典版本</span><span class="kv-value" id="dictVersionText">—</span><span></span></div>
+          </div>
+        </section>
+
+        <!-- ============ 帮助 ============ -->
+        <section class="page" id="page-help">
+          <div class="help-grid">
+            <div class="card help-card"><div class="help-ic amber"><svg class="ic"><use href="#i-spark"/></svg></div><h3>它是怎么工作的？</h3><p>工具会在 Capy 的界面启动脚本 <code>acquisition.v1.js</code> 末尾追加一段同源的中文运行时。运行时监听页面 DOM，把界面上的英文文案按词典实时替换成简体中文——不修改应用业务代码、不联网、不读取账号凭据。</p></div>
+            <div class="card help-card"><div class="help-ic teal"><svg class="ic"><use href="#i-shield"/></svg></div><h3>哪些内容不会被翻译？</h3><p>聊天消息、Markdown 正文、代码块、终端输出、输入框里的文字以及模型名称都会保持原样，避免误伤你的内容。只翻译按钮、菜单、设置项、提示、占位符与无障碍标签等界面文案。</p></div>
+            <div class="card help-card"><div class="help-ic green"><svg class="ic"><use href="#i-refresh"/></svg></div><h3>Capy 更新后怎么办？</h3><p>Capy 自动更新会覆盖界面脚本，汉化随之失效。打开本工具，状态会提示“Capy 已更新，汉化已失效”，点击“重新应用”即可，无需重新配置。旧版本备份仍会保留。</p></div>
+            <div class="card help-card"><div class="help-ic red"><svg class="ic"><use href="#i-restore"/></svg></div><h3>如何还原成英文？</h3><p>点击概览页的“还原原版”，工具会用备份的原始脚本覆盖回去，并做哈希校验。还原后 Capy 与官方原版完全一致。</p></div>
+            <div class="card help-card"><div class="help-ic blue"><svg class="ic"><use href="#i-book"/></svg></div><h3>遇到没翻译的词？</h3><p>在“词典管理”中搜索，或直接点击“新增词条”添加自定义译文（英文原文需与界面显示的文本完全一致）。自定义词条保存在本机，重新应用后生效。</p></div>
+            <div class="card help-card"><div class="help-ic purple"><svg class="ic"><use href="#i-info"/></svg></div><h3>常见问题</h3><p>· 汉化后没有变化？请完全退出 Capy（含托盘图标）再重新打开。<br>· 词典为什么这么大？包含约 6000 条内置词条，核心界面为人工精校，其余为机器翻译后经术语统一。<br>· 会随 Capy 更新自动更新吗？词典内置于工具，更新工具版本即可获得新词条。</p></div>
+          </div>
+          <div class="card help-footer">
+            <img src="logo.svg" alt=""><div><b>Capy 汉化工具 1.0.0</b><p>非官方本地化工具 · 所有处理均在本机完成 · 支持一键还原</p></div>
+          </div>
+        </section>
+      </div>
+    </main>
+  </div>
+
+  <!-- 词条编辑弹窗 -->
+  <div class="modal-backdrop" id="modalBackdrop" hidden>
+    <div class="modal card" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
+      <div class="modal-head"><h3 id="modalTitle">新增自定义词条</h3><button class="icon-btn" id="modalClose"><svg class="ic"><use href="#i-x"/></svg></button></div>
+      <div class="modal-body">
+        <label class="field"><span>英文原文 <em>需与界面文本完全一致</em></span><textarea id="entryEn" rows="2" spellcheck="false" placeholder="例如：New thread"></textarea></label>
+        <label class="field"><span>中文译文</span><textarea id="entryZh" rows="2" spellcheck="false" placeholder="例如：新建会话"></textarea></label>
+        <p class="field-hint" id="entryHint">提示：自定义词条保存后，需在概览页点击“重新应用”才会写入 Capy。</p>
+      </div>
+      <div class="modal-foot">
+        <button class="btn btn-danger-ghost" id="modalDelete" hidden><svg class="ic"><use href="#i-trash"/></svg>删除词条</button>
+        <span class="grow"></span>
+        <button class="btn btn-ghost" id="modalCancel">取消</button>
+        <button class="btn btn-primary" id="modalSave">保存词条</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 确认弹窗 -->
+  <div class="modal-backdrop" id="confirmBackdrop" hidden>
+    <div class="modal modal-sm card" role="dialog" aria-modal="true">
+      <div class="modal-head"><h3 id="confirmTitle">确认操作</h3><button class="icon-btn" id="confirmClose"><svg class="ic"><use href="#i-x"/></svg></button></div>
+      <div class="modal-body"><p class="confirm-text" id="confirmText"></p></div>
+      <div class="modal-foot"><span class="grow"></span><button class="btn btn-ghost" id="confirmCancel">取消</button><button class="btn btn-primary" id="confirmOk">确认</button></div>
+    </div>
+  </div>
+
+  <div class="toasts" id="toasts"></div>
+  <script src="app.js"></script>
+</body>
+</html>

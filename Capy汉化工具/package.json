@@ -1,0 +1,21 @@
+{
+  "name": "capy-zh-studio",
+  "productName": "Capy汉化工具",
+  "version": "1.0.0",
+  "description": "Capy 桌面端一键汉化工具（中文界面 / 可还原 / 词典可扩展）",
+  "main": "src/main.cjs",
+  "private": true,
+  "author": "Capy 汉化工具",
+  "license": "MIT",
+  "scripts": {
+    "start": "electron .",
+    "pack": "node scripts/pack-manual.mjs",
+    "dict:build": "node scripts/dict/build-dict.cjs",
+    "icons": "node scripts/make-icons.cjs"
+  },
+  "devDependencies": {
+    "electron": "^38.0.0",
+    "png-to-ico": "^2.1.8",
+    "sharp": "^0.34.0"
+  }
+}
