@@ -11,6 +11,9 @@
     "start": "electron .",
     "pack": "node scripts/pack-manual.mjs",
     "dict:build": "node scripts/dict/build-dict.cjs",
+    "dict:check": "node scripts/dict/check-dict.cjs",
+    "test": "node --test tests/",
+    "check": "node --check src/main.cjs && node --check src/preload.cjs && node --check src/core/capy.cjs && node --check src/core/dictionary.cjs && node --check src/core/runtime.cjs",
     "icons": "node scripts/make-icons.cjs"
   },
   "devDependencies": {
