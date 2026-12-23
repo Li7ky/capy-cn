@@ -33,8 +33,10 @@ app.setPath('userData', TMP);
 // 让主进程的对话框走固定路径（必须在 require main 之前替换）
 const electron = require('electron');
 let lastSaveDialog = null;
+let saveDialogDelay = 0; // 让保存对话框「停留」一会儿，用来验证操作中的按钮禁用
 electron.dialog.showSaveDialog = async (_win, options) => {
   lastSaveDialog = options;
+  if (saveDialogDelay) await new Promise((r) => setTimeout(r, saveDialogDelay));
   const ext = (options.filters && options.filters[0] && options.filters[0].extensions[0]) || 'txt';
   return { canceled: false, filePath: path.join(EXPORT_DIR, Date.now() + '.' + ext) };
 };
@@ -68,7 +70,11 @@ async function waitFor(expr, label, timeout = 20000) {
   }
   throw new Error('等待超时：' + (label || expr));
 }
-async function shot(name) {
+async function clearToasts() {
+  await js(`document.querySelectorAll('#toasts .toast').forEach((t) => t.remove()); return true;`).catch(() => {});
+}
+async function shot(name, opts = {}) {
+  if (opts.keepToasts !== true) await clearToasts();
   await sleep(400);
   const image = await win.webContents.capturePage();
   const file = path.join(OUT_DIR, name);
@@ -130,8 +136,15 @@ async function run() {
   check('搜索命中高亮', hitCount > 0, `${hitCount} 处高亮`);
 
   /* ---------- 3. 新增自定义词条 ---------- */
+  await js(`document.querySelector('#btnAddEntry').click(); return true;`);
+  await waitFor('document.querySelector("#modalBackdrop").hidden === false', '新增词条弹窗打开');
+  const addModal = await js(`
+    return {
+      deleteBtn: getComputedStyle(document.querySelector('#modalDelete')).display,
+      enDisabled: document.querySelector('#entryEn').disabled
+    };`);
+  check('新增词条时隐藏“删除词条”按钮', addModal.deleteBtn === 'none' && addModal.enDisabled === false, JSON.stringify(addModal));
   await js(`
-    document.querySelector('#btnAddEntry').click();
     document.querySelector('#entryEn').value = 'Smoke Test Label';
     document.querySelector('#entryZh').value = '冒烟测试词条';
     document.querySelector('#modalSave').click();
@@ -149,6 +162,12 @@ async function run() {
   /* ---------- 4. 导入：粘贴文本 + 预览 + 批量保存 ---------- */
   await js(`document.querySelector('#btnImport').click(); return true;`);
   await waitFor('document.querySelector("#importBackdrop").hidden === false', '导入弹窗打开');
+  const importClean = await js(`
+    return {
+      preview: getComputedStyle(document.querySelector('#importPreview')).display,
+      result: getComputedStyle(document.querySelector('#importResult')).display
+    };`);
+  check('导入弹窗初始不显示空预览/结果块', importClean.preview === 'none' && importClean.result === 'none', JSON.stringify(importClean));
   await js(`
     const ta = document.querySelector('#importText');
     ta.value = ['Smoke Test Label', 'Brand New Setting=全新设置', 'Settings'].join('\\n');
@@ -191,8 +210,19 @@ async function run() {
   check('导出 CSV 预览带表头', /^en,zh,source/.test(csvPreview), csvPreview.split('\n')[0]);
   await shot('03-export-preview.png');
 
+  saveDialogDelay = 600;
   await js(`document.querySelector('#btnExportSave').click(); return true;`);
+  await sleep(250);
+  const busyNow = await js(`
+    return {
+      busy: document.body.classList.contains('is-busy'),
+      importDisabled: document.querySelector('#btnImport').disabled,
+      saveDisabled: document.querySelector('#btnExportSave').disabled
+    };`);
+  saveDialogDelay = 0;
   await waitFor('document.querySelector("#exportBackdrop").hidden === true', '导出完成关闭弹窗', 25000);
+  const restored = await js(`return !document.body.classList.contains('is-busy') && !document.querySelector('#btnImport').disabled;`);
+  check('导出中禁用冲突按钮并自动恢复', busyNow.busy && busyNow.importDisabled && busyNow.saveDisabled && restored, JSON.stringify(busyNow) + ' / restored=' + restored);
   const csvFiles = fs.readdirSync(EXPORT_DIR).filter((f) => f.endsWith('.csv'));
   const csvOut = csvFiles.length ? path.join(EXPORT_DIR, csvFiles[csvFiles.length - 1]) : null;
   const csvBuf = csvOut ? fs.readFileSync(csvOut) : Buffer.alloc(0);
@@ -227,6 +257,49 @@ async function run() {
   await waitFor('document.querySelectorAll("#dictBody tr").length > 0', '回到全部筛选');
   await shot('05-dict.png');
 
+  /* ---------- 7b. 分页跳页 + ESC 关弹窗 ---------- */
+  await js(`
+    const s = document.querySelector('#dictSearch');
+    s.value = '';
+    s.dispatchEvent(new Event('input', { bubbles: true }));
+    return true;`);
+  await waitFor('document.querySelector("#pageInfo").textContent === "第 1 / 118 页"', '清空搜索后回到第一页');
+  await js(`
+    const j = document.querySelector('#pageJump');
+    j.value = '3';
+    j.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+    return true;`);
+  await waitFor('document.querySelector("#pageInfo").textContent.startsWith("第 3 /")', '跳页到第 3 页');
+  check('分页跳页', true, await js(`return document.querySelector('#pageInfo').textContent;`));
+
+  const escState = await js(`
+    document.querySelector('#btnAddEntry').click();
+    await new Promise((r) => setTimeout(r, 150));
+    const opened = document.querySelector('#modalBackdrop').hidden === false;
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    await new Promise((r) => setTimeout(r, 150));
+    return { opened, closed: document.querySelector('#modalBackdrop').hidden === true };`);
+  check('ESC 关闭词条弹窗', escState.opened && escState.closed, JSON.stringify(escState));
+
+  /* ---------- 7c. 批量删除（二次确认后真正删除） ---------- */
+  const beforeBatch = await js(`const s = await window.capyTool.dictStats(); return s.customEntries;`);
+  await js(`document.querySelector('#dictFilter .seg-btn[data-filter="custom"]').click(); return true;`);
+  await waitFor('document.querySelectorAll("#dictBody .row-check").length > 0', '自定义筛选结果（批量删除前）');
+  await js(`
+    document.querySelector('#dictSelectAll').click();
+    await new Promise((r) => setTimeout(r, 120));
+    document.querySelector('#btnBatchDelete').click();
+    return true;`);
+  await waitFor('document.querySelector("#confirmBackdrop").hidden === false', '批量删除二次确认');
+  check('批量删除有二次确认', true, await js(`return document.querySelector('#confirmText').textContent.slice(0, 60);`));
+  await js(`document.querySelector('#confirmOk').click(); return true;`);
+  await waitFor('document.querySelector("#confirmBackdrop").hidden === true', '确认弹窗关闭');
+  await waitFor('document.querySelectorAll("#dictBody .row-check").length === 0', '自定义词条已清空', 15000);
+  const afterBatch = await js(`const s = await window.capyTool.dictStats(); return s.customEntries;`);
+  check('批量删除生效', beforeBatch > 0 && afterBatch === 0, `${beforeBatch} -> ${afterBatch}`);
+  await js(`document.querySelector('#dictFilter .seg-btn[data-filter="all"]').click(); return true;`);
+  await waitFor('document.querySelectorAll("#dictBody tr").length > 0', '回到全部筛选（删除后）');
+
   /* ---------- 8. 设置页与主题 ---------- */
   await js(`document.querySelector('.nav-item[data-page="settings"]').click(); return true;`);
   await waitFor('document.querySelector("#page-settings").classList.contains("active")', '设置页显示');
@@ -238,8 +311,14 @@ async function run() {
       dataDir: document.querySelector('#dataDirText').textContent
     };`);
   check('设置页保留三个开关', settingsView.switches === 3, JSON.stringify(settingsView));
-  check('日志路径显示', /logs\\\\app\.log$/.test(settingsView.logPath), settingsView.logPath);
+  check('日志路径显示', /[/\\]logs[/\\]app\.log$/.test(settingsView.logPath), settingsView.logPath);
   await shot('06-settings.png');
+
+  // 滚到底部：数据与备份 / 运行日志路径 / 导出日志按钮
+  await js(`document.querySelector('#content').scrollTop = document.querySelector('#content').scrollHeight; return true;`);
+  await sleep(350);
+  await shot('06b-settings-logs.png');
+  await js(`document.querySelector('#content').scrollTop = 0; return true;`);
 
   await js(`document.querySelector('#themeSeg .seg-btn[data-theme="light"]').click(); return true;`);
   await waitFor('document.documentElement.dataset.theme === "light"', '切换到亮色未生效');
@@ -270,6 +349,30 @@ async function run() {
   const logFiles = fs.readdirSync(EXPORT_DIR).filter((f) => f.endsWith('.txt'));
   const logExported = logFiles.length ? fs.readFileSync(path.join(EXPORT_DIR, logFiles[logFiles.length - 1]), 'utf8') : '';
   check('导出日志写盘且包含记录', logExported.includes('自定义词条'), `${logExported.split('\n').filter(Boolean).length} 行`);
+
+  /* ---------- 9b. 错误统一为可关闭 toast（不是 alert） ---------- */
+  await js(`document.querySelector('.nav-item[data-page="dict"]').click(); return true;`);
+  await waitFor('document.querySelectorAll("#dictBody tr").length > 0', '词典页（toast 测试）');
+  const toastState = await js(`
+    document.querySelector('#btnAddEntry').click();
+    await new Promise((r) => setTimeout(r, 150));
+    document.querySelector('#entryEn').value = 'Only English';
+    document.querySelector('#modalSave').click();
+    await new Promise((r) => setTimeout(r, 250));
+    const el = document.querySelector('#toasts .toast.error');
+    return {
+      has: !!el,
+      text: el ? el.textContent.trim() : '',
+      closeLabel: el ? (el.querySelector('.toast-close').getAttribute('aria-label') || '') : ''
+    };`);
+  check('错误以可关闭 toast 呈现', toastState.has && toastState.text.includes('中文译文') && !!toastState.closeLabel, JSON.stringify(toastState));
+  await shot('10-toast.png', { keepToasts: true });
+  const toastsLeft = await js(`
+    document.querySelector('#toasts .toast.error .toast-close').click();
+    await new Promise((r) => setTimeout(r, 400));
+    return document.querySelectorAll('#toasts .toast.error').length;`);
+  check('toast 可手动关闭', toastsLeft === 0, `剩余错误 toast ${toastsLeft}`);
+  await js(`document.querySelector('#modalCancel').click(); document.querySelector('.nav-item[data-page="overview"]').click(); return true;`);
 
   /* ---------- 10. 关键契约：四个页面都在 ---------- */
   const pages = await js(`return [...document.querySelectorAll('.page')].map((p) => p.id);`);

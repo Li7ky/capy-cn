@@ -105,6 +105,8 @@ html[data-theme="light"] {
 }
 
 * { box-sizing: border-box; }
+/* hidden 属性必须压过 .btn / .import-result 等自带 display 的类 */
+[hidden] { display: none !important; }
 html, body { height: 100%; }
 body {
   margin: 0;
