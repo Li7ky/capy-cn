@@ -11,6 +11,7 @@ const PAGE_META = {
   help: ['帮助与原理', '了解汉化机制与常见问题']
 };
 const SOURCE_LABEL = { manual: '人工精校', auto: '机器翻译', custom: '自定义' };
+const THEME_LABEL = { system: '跟随系统', light: '亮色', dark: '暗色' };
 
 const state = {
   status: null,
@@ -18,13 +19,31 @@ const state = {
   logs: [],
   page: 'overview',
   busy: false,
-  dict: { query: '', filter: 'all', page: 1, pages: 1, total: 0, pageSize: 50, rows: [] },
+  dict: { query: '', filter: 'all', page: 1, pages: 1, total: 0, pageSize: 50, rows: [], selected: new Set() },
   modal: { mode: 'add', en: '' },
+  import: { entries: [], fileName: '' },
+  export: { format: 'json', all: null },
   confirm: null
 };
 
 function esc(s) {
   return String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+}
+function hl(text, query) {
+  const s = String(text == null ? '' : text);
+  const q = String(query || '').trim();
+  if (!q) return esc(s);
+  const lower = s.toLowerCase();
+  const lq = q.toLowerCase();
+  let out = '';
+  let i = 0;
+  for (;;) {
+    const idx = lower.indexOf(lq, i);
+    if (idx < 0) { out += esc(s.slice(i)); break; }
+    out += esc(s.slice(i, idx)) + '<mark class="hit">' + esc(s.slice(idx, idx + q.length)) + '</mark>';
+    i = idx + q.length;
+  }
+  return out;
 }
 function fmtTime(iso) {
   try { const d = new Date(iso); return d.toTimeString().slice(0, 8); } catch (e) { return ''; }
@@ -36,16 +55,103 @@ function fmtDateTime(iso) {
     return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`;
   } catch (e) { return ''; }
 }
+function today() {
+  const d = new Date();
+  const p = (n) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}`;
+}
 
 /* ---------------- Toast ---------------- */
 function toast(message, type = 'info') {
   const box = $('#toasts');
+  if (!box) return;
   const el = document.createElement('div');
   el.className = 'toast ' + type;
   const icon = type === 'success' ? 'i-check' : type === 'error' ? 'i-x' : 'i-info';
-  el.innerHTML = `<span class="toast-ic"><svg class="ic"><use href="#${icon}"/></svg></span><span>${esc(message)}</span>`;
+  el.setAttribute('role', type === 'error' ? 'alert' : 'status');
+  el.innerHTML = `<span class="toast-ic"><svg class="ic"><use href="#${icon}"/></svg></span><span class="toast-msg">${esc(message)}</span><button class="toast-close" aria-label="关闭提示"><svg class="ic"><use href="#i-x"/></svg></button>`;
   box.appendChild(el);
-  setTimeout(() => { el.classList.add('out'); setTimeout(() => el.remove(), 240); }, 3800);
+  let closed = false;
+  const close = () => {
+    if (closed) return;
+    closed = true;
+    clearTimeout(timer);
+    el.classList.add('out');
+    setTimeout(() => el.remove(), 240);
+  };
+  el.querySelector('.toast-close').addEventListener('click', close);
+  const timer = setTimeout(close, type === 'error' ? 8000 : 4500);
+}
+
+/* ---------------- Theme ---------------- */
+const mqLight = window.matchMedia('(prefers-color-scheme: light)');
+let cachedTheme = 'system';
+try { cachedTheme = localStorage.getItem('capy-theme') || 'system'; } catch (e) { /* storage unavailable */ }
+
+function themePref() {
+  return (state.settings && state.settings.theme) || cachedTheme || 'system';
+}
+function applyTheme() {
+  const pref = themePref();
+  const resolved = pref === 'system' ? (mqLight.matches ? 'light' : 'dark') : pref;
+  document.documentElement.dataset.theme = resolved;
+  document.documentElement.style.colorScheme = resolved;
+  $$('#themeSeg .seg-btn').forEach((b) => {
+    const on = b.dataset.theme === pref;
+    b.classList.toggle('active', on);
+    b.setAttribute('aria-checked', on ? 'true' : 'false');
+  });
+  const hint = $('#themeHint');
+  if (hint) hint.textContent = pref === 'system' ? `跟随系统 · 当前${resolved === 'light' ? '亮色' : '暗色'}` : `已固定为${THEME_LABEL[pref]}`;
+}
+function applyThemeEarly() {
+  const resolved = cachedTheme === 'system' ? (mqLight.matches ? 'light' : 'dark') : cachedTheme;
+  document.documentElement.dataset.theme = resolved;
+  document.documentElement.style.colorScheme = resolved;
+}
+mqLight.addEventListener('change', () => { if (themePref() === 'system') applyTheme(); });
+
+async function setThemePref(pref) {
+  try {
+    await api.saveSettings({ theme: pref });
+    cachedTheme = pref;
+    try { localStorage.setItem('capy-theme', pref); } catch (e) { /* ignore */ }
+    state.settings = await api.getSettings();
+    applyTheme();
+  } catch (e) { toast('保存主题失败：' + e.message, 'error'); }
+}
+
+/* ---------------- Modal helpers ---------------- */
+let lastFocus = null;
+function openOverlay(id, focusSel) {
+  const el = $(id);
+  if (!el) return;
+  lastFocus = document.activeElement;
+  el.hidden = false;
+  setTimeout(() => {
+    const target = focusSel ? $(focusSel) : null;
+    if (target) target.focus();
+  }, 40);
+}
+function closeOverlay(id) {
+  const el = $(id);
+  if (!el) return;
+  el.hidden = true;
+  if (lastFocus && typeof lastFocus.focus === 'function' && document.contains(lastFocus)) {
+    try { lastFocus.focus(); } catch (e) { /* ignore */ }
+  }
+}
+function trapFocus(backdrop) {
+  backdrop.addEventListener('keydown', (e) => {
+    if (e.key !== 'Tab') return;
+    const list = Array.from(backdrop.querySelectorAll('button:not([disabled]), input:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'))
+      .filter((el) => el.offsetParent !== null);
+    if (!list.length) return;
+    const first = list[0];
+    const last = list[list.length - 1];
+    if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
+    else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
+  });
 }
 
 /* ---------------- Navigation ---------------- */
@@ -103,7 +209,7 @@ const STATUS_UI = {
 function renderStatus() {
   const s = state.status;
   if (!s) return;
-  const c = s.capy, d = s.dict;
+  const c = s.capy;
   const ui = STATUS_UI[c.status] || STATUS_UI.not_localized;
 
   const pill = $('#statusPill');
@@ -113,10 +219,9 @@ function renderStatus() {
   $('#heroEyebrow').textContent = ui.eyebrow;
   $('#heroTitle').textContent = ui.title;
   $('#heroDesc').textContent = ui.desc;
-  $('#statusRing').className = 'ring ' + ui.ring;
+  $('#statusRing').className = 'ring ' + ui.ring + (state.busy ? ' run' : '');
   $('#heroVersion').textContent = c.installed ? `Capy ${c.version}` : '未检测到 Capy';
 
-  // meta chips
   const chips = [];
   if (c.installed) chips.push(`<span class="meta-chip"><b>版本</b> ${esc(c.version)}</span>`);
   if (c.installed) chips.push(`<span class="meta-chip" title="${esc(c.dir)}"><b>目录</b> ${esc(c.dir)}</span>`);
@@ -135,8 +240,9 @@ function renderStatus() {
   const useEl = $('#btnLaunch use');
   if (useEl) useEl.setAttribute('href', c.running ? '#i-stop' : '#i-play');
   $('#btnRefresh').disabled = state.busy;
+  $('#btnAddEntry').disabled = state.busy;
+  $('#btnApply').setAttribute('aria-busy', state.busy ? 'true' : 'false');
 
-  // sidebar mini card
   const dot = $('#sideDot');
   dot.className = 'status-dot ' + (c.running ? 'run' : ui.dot);
   $('#sideCapyName').textContent = c.installed ? `Capy ${c.version}` : '未检测到 Capy';
@@ -160,15 +266,19 @@ function renderSettings() {
   const c = s.capy, d = s.dict;
   const input = $('#capyDirInput');
   if (document.activeElement !== input) input.value = st.capyDir || c.dir || '';
-  $('#capyDirHint').innerHTML = c.installed
-    ? `已检测到 <b style="color:#9df3bd">Capy ${esc(c.version)}</b> · <code>${esc(c.dir)}</code>${c.running ? ' · <span style="color:#8ee8dc">运行中</span>' : ''}`
+  const hint = $('#capyDirHint');
+  hint.className = 'path-hint';
+  hint.innerHTML = c.installed
+    ? `已检测到 <b class="ok-text">Capy ${esc(c.version)}</b> · <code>${esc(c.dir)}</code>${c.running ? ' · <span class="run-text">运行中</span>' : ''}`
     : '尚未检测到 Capy。点击“自动检测”，或填写 Capy.exe 所在目录后点击“保存”。';
   $('#dataDirText').textContent = s.tool.dataDir;
   $('#backupDirText').textContent = s.tool.backupDir;
   $('#capyDirText').textContent = c.dir || '—';
   $('#dictVersionText').textContent = `v${d.version} · ${d.entries} 条词条 · ${d.rules} 条规则`;
-  $$('.switch[data-setting]').forEach((sw) => { sw.checked = !!st[sw.dataset.setting]; });
+  if ($('#logDirText')) $('#logDirText').textContent = s.tool.dataDir + '\\logs\\app.log';
+  $$('.switch[data-setting]').forEach((sw) => { sw.checked = !!st[sw.dataset.setting]; sw.disabled = state.busy; });
   $('#dictNote').hidden = !(c.status === 'dict_changed');
+  applyTheme();
 }
 
 /* ---------------- Logs ---------------- */
@@ -185,20 +295,44 @@ function pushLog(entry) {
 }
 
 /* ---------------- Progress ---------------- */
+const PROGRESS_STEPS = ['准备', '备份', '写入', '校验'];
+function progressStage(percent) {
+  if (percent >= 92) return 3;
+  if (percent >= 55) return 2;
+  if (percent >= 18) return 1;
+  return 0;
+}
+function renderProgressSteps(active) {
+  const box = $('#progressSteps');
+  if (!box) return;
+  box.innerHTML = PROGRESS_STEPS.map((name, i) => `<span class="pstep${i < active ? ' done' : ''}${i === active ? ' active' : ''}">${name}</span>`).join('');
+}
 function updateProgress(p) {
   if (!p) return;
   const box = $('#progress');
   box.hidden = false;
-  $('#progressText').textContent = p.message || '处理中…';
   const pct = Math.max(0, Math.min(100, Number(p.percent) || 0));
+  const stage = progressStage(pct);
+  $('#progressText').textContent = `${PROGRESS_STEPS[stage]} · ${p.message || '处理中…'}`;
   $('#progressPct').textContent = pct + '%';
   $('#progressBar').style.width = pct + '%';
+  renderProgressSteps(stage);
+}
+function syncBusy() {
+  const b = state.busy;
+  document.body.classList.toggle('is-busy', b);
+  ['#btnImport', '#btnExport', '#btnAddEntry', '#btnDictReapply', '#btnDictRefresh', '#btnBatchClear', '#btnBatchDelete',
+    '#btnImportSave', '#btnImportParse', '#btnImportFile', '#btnExportSave', '#btnExportLogs', '#btnSaveDir', '#btnAutoDetect',
+    '#btnExportSave', '#pagePrev', '#pageNext', '#pageJump'].forEach((sel) => { const el = $(sel); if (el) el.disabled = b; });
+  $$('.row-btn, .row-check, #dictSelectAll, .switch[data-setting]').forEach((el) => { el.disabled = b; });
+  if (!b) renderPager();
 }
 function setBusy(b) {
   state.busy = b;
   renderStatus();
-  $('#btnDictReapply').disabled = b;
+  syncBusy();
   if (b) $('#statusRing').classList.add('run');
+  else $('#statusRing').classList.remove('run');
 }
 
 /* ---------------- Actions ---------------- */
@@ -291,48 +425,110 @@ function askConfirm(opts) {
   const ok = $('#confirmOk');
   ok.textContent = opts.okText || '确认';
   ok.className = 'btn ' + (opts.danger ? 'btn-danger-ghost' : 'btn-primary');
-  $('#confirmBackdrop').hidden = false;
+  openOverlay('#confirmBackdrop', '#confirmOk');
 }
-function closeConfirm() { state.confirm = null; $('#confirmBackdrop').hidden = true; }
+function closeConfirm() { state.confirm = null; closeOverlay('#confirmBackdrop'); }
 async function runConfirm() {
   const cb = state.confirm && state.confirm.onOk;
   closeConfirm();
   if (cb) { try { await cb(); } catch (e) { toast(e.message, 'error'); } }
 }
 
-/* ---------------- Dictionary ---------------- */
+/* ---------------- Dictionary list ---------------- */
 let dictTimer = null;
 async function loadDict(page) {
   if (page) state.dict.page = page;
   try {
     const res = await api.dictSearch({ query: state.dict.query, filter: state.dict.filter, page: state.dict.page, pageSize: state.dict.pageSize });
     Object.assign(state.dict, res);
+    state.dict.pageSize = res.pageSize || state.dict.pageSize;
     renderDict();
   } catch (e) { toast('加载词典失败：' + e.message, 'error'); }
 }
+
+function renderPager() {
+  const { page, pages } = state.dict;
+  $('#pageInfo').textContent = `第 ${page} / ${pages} 页`;
+  $('#pageTotal') && ($('#pageTotal').textContent = pages);
+  $('#pagePrev').disabled = state.busy || page <= 1;
+  $('#pageNext').disabled = state.busy || page >= pages;
+  const jump = $('#pageJump');
+  if (jump) { jump.max = pages; jump.placeholder = String(page); }
+}
+
+function renderBatchBar() {
+  const n = state.dict.selected.size;
+  $('#batchBar').hidden = n === 0;
+  $('#batchCount').textContent = `已选 ${n} 条自定义词条`;
+}
+
 function renderDict() {
-  const { rows, total, page, pages } = state.dict;
+  const { rows, total, query } = state.dict;
   const meta = state.status ? state.status.dict : { version: '1.0.0', manualEntries: 0, customEntries: 0, baseEntries: 0 };
   $('#dictMeta').textContent = `共 ${total.toLocaleString('zh-CN')} 条 · 词典 v${meta.version} · 人工精校 ${meta.manualEntries} · 机器翻译 ${Math.max(0, meta.baseEntries - meta.manualEntries)} · 自定义 ${meta.customEntries}`;
   const body = $('#dictBody');
-  body.innerHTML = rows.map((r) => `
+  body.innerHTML = rows.map((r) => {
+    const isCustom = r.source === 'custom';
+    const checked = state.dict.selected.has(r.en) ? ' checked' : '';
+    return `
     <tr>
-      <td><div class="en-text">${esc(r.en)}</div></td>
-      <td><div class="zh-text">${esc(r.zh)}</div></td>
+      <td class="col-sel">${isCustom ? `<input type="checkbox" class="row-check" data-en="${encodeURIComponent(r.en)}" aria-label="选择词条"${checked}>` : ''}</td>
+      <td><div class="en-text">${hl(r.en, query)}</div></td>
+      <td class="col-zh">${isCustom
+        ? `<div class="zh-text editable" data-inline="${encodeURIComponent(r.en)}" tabindex="0" role="button" title="点击编辑译文">${hl(r.zh, query)}</div>`
+        : `<div class="zh-text">${hl(r.zh, query)}</div>`}</td>
       <td><span class="src-badge ${esc(r.source)}">${SOURCE_LABEL[r.source] || r.source}</span></td>
       <td class="col-act">
         <span class="row-act">
-          <button class="row-btn" data-act="edit" data-en="${encodeURIComponent(r.en)}" title="编辑词条"><svg class="ic"><use href="#i-edit"/></svg></button>
-          ${r.source === 'custom' ? `<button class="row-btn danger" data-act="del" data-en="${encodeURIComponent(r.en)}" title="删除自定义词条"><svg class="ic"><use href="#i-trash"/></svg></button>` : ''}
+          <button class="row-btn" data-act="edit" data-en="${encodeURIComponent(r.en)}" title="编辑词条" aria-label="编辑词条"><svg class="ic"><use href="#i-edit"/></svg></button>
+          ${isCustom ? `<button class="row-btn danger" data-act="del" data-en="${encodeURIComponent(r.en)}" title="删除自定义词条" aria-label="删除自定义词条"><svg class="ic"><use href="#i-trash"/></svg></button>` : ''}
         </span>
       </td>
-    </tr>`).join('');
+    </tr>`;
+  }).join('');
   $('#dictEmpty').hidden = rows.length > 0;
-  $('#pageInfo').textContent = `第 ${page} / ${pages} 页`;
-  $('#pagePrev').disabled = page <= 1;
-  $('#pageNext').disabled = page >= pages;
+  renderPager();
+  renderBatchBar();
+  const all = $('#dictSelectAll');
+  if (all) {
+    const customs = rows.filter((r) => r.source === 'custom');
+    all.checked = customs.length > 0 && customs.every((r) => state.dict.selected.has(r.en));
+    all.indeterminate = !all.checked && customs.some((r) => state.dict.selected.has(r.en));
+    all.disabled = state.busy || customs.length === 0;
+  }
+  $$('.row-btn, .row-check').forEach((el) => { el.disabled = state.busy; });
 }
 
+/* ---------------- Inline edit ---------------- */
+function startInlineEdit(en, cell) {
+  const row = state.dict.rows.find((r) => r.en === en);
+  if (!row || state.busy) return;
+  cell.innerHTML = '<input class="inline-input" aria-label="编辑中文译文" spellcheck="false">';
+  const input = cell.querySelector('input');
+  input.value = row.zh;
+  input.focus();
+  input.select();
+  let done = false;
+  const finish = async (save) => {
+    if (done) return;
+    done = true;
+    const val = input.value.trim();
+    if (!save || !val || val === row.zh) { renderDict(); return; }
+    try {
+      await api.dictSet(en, val);
+      toast('译文已更新，重新应用后生效', 'success');
+      await refresh();
+      await loadDict(state.dict.page);
+    } catch (e) { renderDict(); toast('保存失败：' + e.message, 'error'); }
+  };
+  input.addEventListener('keydown', (ev) => {
+    if (ev.key === 'Enter') { ev.preventDefault(); finish(true); }
+    else if (ev.key === 'Escape') { ev.preventDefault(); ev.stopPropagation(); finish(false); }
+  });
+  input.addEventListener('blur', () => finish(true));
+}
+
+/* ---------------- Entry modal ---------------- */
 function openEntryModal(mode, entry) {
   state.modal = { mode, en: entry ? entry.en : '' };
   $('#modalTitle').textContent = mode === 'edit' ? '编辑词条' : '新增自定义词条';
@@ -344,10 +540,9 @@ function openEntryModal(mode, entry) {
   $('#entryHint').textContent = mode === 'edit'
     ? '修改内置词条会保存为自定义覆盖；保存后需在概览页点击“重新应用”才会写入 Capy。'
     : '提示：英文原文需与界面显示的文本完全一致（区分大小写与标点）。保存后需在概览页点击“重新应用”才会写入 Capy。';
-  $('#modalBackdrop').hidden = false;
-  setTimeout(() => { (mode === 'edit' ? zhEl : enEl).focus(); }, 60);
+  openOverlay('#modalBackdrop', mode === 'edit' ? '#entryZh' : '#entryEn');
 }
-function closeEntryModal() { $('#modalBackdrop').hidden = true; state.modal = { mode: 'add', en: '' }; }
+function closeEntryModal() { closeOverlay('#modalBackdrop'); state.modal = { mode: 'add', en: '' }; }
 
 async function saveEntry() {
   const en = $('#entryEn').value.trim();
@@ -365,6 +560,7 @@ async function saveEntry() {
 async function deleteEntry(en) {
   try {
     await api.dictRemove(en);
+    state.dict.selected.delete(en);
     closeEntryModal();
     toast('自定义词条已删除', 'success');
     await refresh();
@@ -372,27 +568,310 @@ async function deleteEntry(en) {
   } catch (e) { toast('删除失败：' + e.message, 'error'); }
 }
 
+/* ---------------- Import ---------------- */
+function csvSplit(line) {
+  const out = [];
+  let cur = '';
+  let quoted = false;
+  for (let i = 0; i < line.length; i += 1) {
+    const ch = line[i];
+    if (quoted) {
+      if (ch === '"' && line[i + 1] === '"') { cur += '"'; i += 1; }
+      else if (ch === '"') quoted = false;
+      else cur += ch;
+    } else if (ch === '"') quoted = true;
+    else if (ch === ',') { out.push(cur); cur = ''; }
+    else cur += ch;
+  }
+  out.push(cur);
+  return out.map((s) => s.trim());
+}
+
+function entriesFromJson(data) {
+  const entries = [];
+  const pushPair = (en, zh) => {
+    const key = String(en == null ? '' : en).trim();
+    if (!key) return;
+    entries.push({ en: key, zh: String(zh == null ? '' : zh).trim() });
+  };
+  const pick = (obj, keys) => {
+    for (const k of keys) if (Object.prototype.hasOwnProperty.call(obj, k)) return obj[k];
+    return undefined;
+  };
+  const walk = (node) => {
+    if (node == null) return;
+    if (Array.isArray(node)) {
+      for (const item of node) {
+        if (typeof item === 'string') pushPair(item, '');
+        else if (item && typeof item === 'object') {
+          const en = pick(item, ['en', 'english', 'src', 'key', 'original', 'text']);
+          const zh = pick(item, ['zh', 'cn', 'chinese', 'translation', 'value', 'dst', 't']);
+          pushPair(en, zh);
+        }
+      }
+      return;
+    }
+    if (typeof node === 'object') {
+      const nested = pick(node, ['dict', 'entries', 'overrides', 'data']);
+      if (nested && typeof nested === 'object') { walk(nested); return; }
+      for (const [k, v] of Object.entries(node)) {
+        if (typeof v === 'string') pushPair(k, v);
+        else if (v && typeof v === 'object') pushPair(pick(v, ['en', 'en_text']) || k, pick(v, ['zh', 'zh_cn', 'translation']));
+      }
+    }
+  };
+  walk(data);
+  return entries;
+}
+
+function mergeEntries(list) {
+  const map = new Map();
+  for (const it of list) {
+    const en = String(it.en || '').replace(/^\s*[-*•]\s*/, '').trim();
+    const zh = String(it.zh || '').trim();
+    if (!en) continue;
+    const prev = map.get(en);
+    if (!prev) map.set(en, { en, zh });
+    else if (zh) prev.zh = zh;
+  }
+  return Array.from(map.values());
+}
+
+function parseImportText(raw) {
+  const text = String(raw == null ? '' : raw).replace(/^\uFEFF/, '').trim();
+  if (!text) return { mode: 'empty', entries: [] };
+  if (text[0] === '{' || text[0] === '[') {
+    try {
+      const data = JSON.parse(text);
+      const entries = mergeEntries(entriesFromJson(data));
+      return { mode: 'json', entries };
+    } catch (e) { /* fall back to line parsing */ }
+  }
+  const lines = text.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+  const pairLike = lines.filter((l) => l.includes('\t') || /^[^=]{1,200}=[^=]/.test(l) || (l.includes(',') && !l.startsWith('{'))).length;
+  const useCsv = pairLike >= Math.ceil(lines.length * 0.6) && lines.some((l) => l.includes(','));
+  const entries = [];
+  for (const line of lines) {
+    if (/^(en|english|原文)\s*[,\t]+\s*(zh|cn|chinese|译文|中文)\s*$/i.test(line)) continue;
+    if (line.includes('\t')) {
+      const parts = line.split('\t');
+      entries.push({ en: parts[0], zh: parts.slice(1).join('\t') });
+    } else if (useCsv && line.includes(',')) {
+      const cols = csvSplit(line);
+      entries.push({ en: cols[0], zh: cols.slice(1).join(' ') });
+    } else if (/^[^=]{1,400}=/.test(line)) {
+      const idx = line.indexOf('=');
+      entries.push({ en: line.slice(0, idx), zh: line.slice(idx + 1) });
+    } else {
+      entries.push({ en: line, zh: '' });
+    }
+  }
+  return { mode: useCsv ? 'csv' : 'lines', entries: mergeEntries(entries) };
+}
+
+async function openImport() {
+  state.import.entries = [];
+  state.import.fileName = '';
+  $('#importText').value = '';
+  $('#importFileName').hidden = true;
+  $('#importFileName').textContent = '';
+  $('#importPreview').hidden = true;
+  $('#importRows').innerHTML = '';
+  $('#importResult').hidden = true;
+  $('#importCount').textContent = '共 0 条';
+  if (!state.dict.index) {
+    try {
+      const all = await api.dictAll();
+      const index = new Map();
+      for (const r of all.rows) index.set(r.en, r);
+      state.dict.index = index;
+    } catch (e) { state.dict.index = new Map(); }
+  }
+  openOverlay('#importBackdrop', '#importText');
+}
+
+function parseImportPreview() {
+  const res = parseImportText($('#importText').value);
+  state.import.entries = res.entries;
+  const box = $('#importRows');
+  if (!res.entries.length) {
+    $('#importPreview').hidden = true;
+    $('#importCount').textContent = '未解析到词条，检查一下格式？';
+    $('#importResult').hidden = true;
+    return;
+  }
+  const index = state.dict.index || new Map();
+  box.innerHTML = res.entries.map((e, i) => {
+    const existing = index.get(e.en);
+    const same = existing && existing.zh === e.zh && e.zh;
+    const badge = !existing ? '<span class="src-badge auto">新词条</span>'
+      : same ? '<span class="src-badge manual">已存在且译文相同 · 跳过</span>'
+        : `<span class="src-badge custom">将覆盖：${esc(existing.zh)}</span>`;
+    return `<div class="import-row${same ? ' skipped' : ''}" data-i="${i}">
+      <div class="import-en" title="${esc(e.en)}">${esc(e.en)}</div>
+      <input class="import-zh" data-i="${i}" value="${esc(e.zh)}" placeholder="${existing ? esc(existing.zh) : '填写中文译文'}" aria-label="第 ${i + 1} 条中文译文" spellcheck="false">
+      ${badge}
+    </div>`;
+  }).join('');
+  const filled = res.entries.filter((e) => e.zh).length;
+  $('#importPreviewCount').textContent = `${res.entries.length} 条 · 已带译文 ${filled} 条`;
+  $('#importCount').textContent = `共 ${res.entries.length} 条${res.mode === 'json' ? '（JSON）' : res.mode === 'csv' ? '（CSV）' : '（逐行）'}`;
+  $('#importPreview').hidden = false;
+  $('#importResult').hidden = true;
+}
+
+async function saveImport() {
+  if (state.busy) return;
+  const inputs = $$('#importRows .import-zh');
+  const entries = inputs.map((inp) => ({
+    en: state.import.entries[Number(inp.dataset.i)].en,
+    zh: inp.value.trim()
+  })).filter((e) => e.zh);
+  if (!entries.length) { toast('还没有填写任何译文', 'error'); return; }
+  setBusy(true);
+  try {
+    const res = await api.dictSetBatch(entries);
+    const s = res.summary;
+    const summary = `新增 ${s.added} 条 / 覆盖 ${s.updated} 条 / 跳过 ${s.skipped} 条${s.failed ? ` / 失败 ${s.failed} 条` : ''}`;
+    const result = $('#importResult');
+    result.hidden = false;
+    result.className = 'import-result ' + (s.failed ? 'warn' : 'ok');
+    result.innerHTML = `<b>导入完成</b><span>${esc(summary)}</span>${s.errors && s.errors.length ? `<em>${esc(s.errors.join('；'))}</em>` : ''}<span class="result-hint">在概览页点击“重新应用”后写入 Capy。</span>`;
+    toast(summary, s.failed ? 'error' : 'success');
+    state.dict.index = null;
+    await refresh();
+    await loadDict(1);
+  } catch (e) {
+    toast('导入失败：' + e.message, 'error');
+  } finally {
+    setBusy(false);
+  }
+}
+
+async function pickImportFile() {
+  try {
+    const res = await api.importFile();
+    if (!res || res.canceled) return;
+    $('#importText').value = res.text;
+    state.import.fileName = res.name;
+    const tag = $('#importFileName');
+    tag.hidden = false;
+    tag.textContent = `${res.name} · ${(res.text.length / 1024).toFixed(1)} KB`;
+    parseImportPreview();
+  } catch (e) { toast('读取文件失败：' + e.message, 'error'); }
+}
+
+/* ---------------- Export ---------------- */
+function buildDictExport(format) {
+  const rows = (state.export.all && state.export.all.rows) || [];
+  if (format === 'csv') {
+    const q = (v) => {
+      const s = String(v == null ? '' : v);
+      return /[",\r\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+    };
+    return ['en,zh,source', ...rows.map((r) => [q(r.en), q(r.zh), r.source].join(','))].join('\r\n') + '\r\n';
+  }
+  const dict = {};
+  for (const r of rows) dict[r.en] = r.zh;
+  return JSON.stringify({
+    name: 'Capy 简体中文词典',
+    version: (state.status && state.status.dict && state.status.dict.version) || '1.0.0',
+    exportedAt: new Date().toISOString(),
+    entries: rows.length,
+    dict
+  }, null, 2);
+}
+
+function renderExportPreview() {
+  const text = buildDictExport(state.export.format);
+  const lines = text.split(/\r?\n/);
+  const preview = lines.slice(0, 14).join('\n');
+  $('#exportPreview').textContent = lines.length > 14 ? `${preview}\n… 共 ${lines.length} 行` : preview;
+  $$('#exportFormat .seg-btn').forEach((b) => {
+    const on = b.dataset.format === state.export.format;
+    b.classList.toggle('active', on);
+    b.setAttribute('aria-checked', on ? 'true' : 'false');
+  });
+}
+
+async function openExport() {
+  try {
+    const all = await api.dictAll();
+    state.export.all = all;
+    state.export.format = 'json';
+    $('#exportHint').textContent = `将导出全部 ${all.total.toLocaleString('zh-CN')} 条词条（含自定义覆盖）。JSON 便于备份与再导入；CSV 带 UTF-8 BOM，可直接用 Excel 打开。`;
+    renderExportPreview();
+    openOverlay('#exportBackdrop', '#btnExportSave');
+  } catch (e) { toast('读取词典失败：' + e.message, 'error'); }
+}
+
+async function runExport() {
+  const format = state.export.format;
+  if (!state.export.all) { toast('还没有读取到词典', 'error'); return; }
+  setBusy(true);
+  try {
+    const text = buildDictExport(format);
+    const res = await api.saveFile({ defaultName: `capy-zh-dict-${today()}.${format}`, format, text });
+    if (res && res.canceled) return;
+    closeOverlay('#exportBackdrop');
+    toast(`已导出 ${state.export.all.total.toLocaleString('zh-CN')} 条词条 → ${res.path}`, 'success');
+  } catch (e) {
+    toast('导出失败：' + e.message, 'error');
+  } finally {
+    setBusy(false);
+  }
+}
+
+/* ---------------- Batch ---------------- */
+async function batchDelete() {
+  const ens = [...state.dict.selected];
+  if (!ens.length) return;
+  askConfirm({
+    title: '批量删除自定义词条',
+    text: `将删除 ${ens.length} 条自定义词条，删除后这些词条会恢复为内置译文（如果有）。此操作不可撤销，确定继续吗？`,
+    okText: `删除 ${ens.length} 条`, danger: true,
+    onOk: async () => {
+      try {
+        const r = await api.dictRemoveBatch(ens);
+        state.dict.selected.clear();
+        toast(`已删除 ${r.removed} 条自定义词条`, 'success');
+        await refresh();
+        await loadDict(state.dict.page);
+      } catch (e) { toast('批量删除失败：' + e.message, 'error'); }
+    }
+  });
+}
+
 /* ---------------- Settings ---------------- */
 async function saveDir() {
   const dir = $('#capyDirInput').value.trim();
+  setBusy(true);
   try {
     await api.saveSettings({ capyDir: dir });
     toast('安装目录已保存', 'success');
     await refresh();
-  } catch (e) { toast(e.message, 'error'); }
+  } catch (e) { toast(e.message, 'error'); } finally { setBusy(false); }
 }
 async function autoDetect() {
+  setBusy(true);
   try {
     const s = await api.autoDetect();
     await refresh();
     toast(`已自动检测到 Capy ${s.capy.version}`, 'success');
-  } catch (e) { toast(e.message, 'error'); }
+  } catch (e) { toast(e.message, 'error'); } finally { setBusy(false); }
 }
 async function toggleSetting(sw) {
   try {
     await api.saveSettings({ [sw.dataset.setting]: sw.checked });
     state.settings = await api.getSettings();
   } catch (e) { toast('保存设置失败：' + e.message, 'error'); sw.checked = !sw.checked; }
+}
+async function exportLogs() {
+  try {
+    const r = await api.exportLogs();
+    if (r && r.canceled) return;
+    toast('日志已导出 → ' + r.path, 'success');
+  } catch (e) { toast('导出日志失败：' + e.message, 'error'); }
 }
 
 /* ---------------- Bind ---------------- */
@@ -418,15 +897,41 @@ function bind() {
   });
   $('#dictFilter').addEventListener('click', (e) => {
     const b = e.target.closest('.seg-btn'); if (!b) return;
-    $$('#dictFilter .seg-btn').forEach((x) => x.classList.toggle('active', x === b));
+    $$('#dictFilter .seg-btn').forEach((x) => { x.classList.toggle('active', x === b); x.setAttribute('aria-pressed', x === b ? 'true' : 'false'); });
     state.dict.filter = b.dataset.filter;
     loadDict(1);
   });
   $('#btnAddEntry').addEventListener('click', () => openEntryModal('add', null));
+  $('#btnDictRefresh').addEventListener('click', () => loadDict(state.dict.page));
+  $('#btnImport').addEventListener('click', openImport);
+  $('#btnExport').addEventListener('click', openExport);
   $('#pagePrev').addEventListener('click', () => { if (state.dict.page > 1) loadDict(state.dict.page - 1); });
   $('#pageNext').addEventListener('click', () => { if (state.dict.page < state.dict.pages) loadDict(state.dict.page + 1); });
+  $('#pageJump').addEventListener('keydown', (e) => {
+    if (e.key !== 'Enter') return;
+    const target = Math.min(Math.max(1, Number(e.target.value) || 1), state.dict.pages);
+    e.target.value = '';
+    loadDict(target);
+  });
+
   $('#dictBody').addEventListener('click', (e) => {
-    const b = e.target.closest('.row-btn'); if (!b) return;
+    const check = e.target.closest('.row-check');
+    if (check) {
+      const en = decodeURIComponent(check.dataset.en || '');
+      if (check.checked) state.dict.selected.add(en); else state.dict.selected.delete(en);
+      renderBatchBar();
+      const all = $('#dictSelectAll');
+      if (all) {
+        const customs = state.dict.rows.filter((r) => r.source === 'custom');
+        all.checked = customs.length > 0 && customs.every((r) => state.dict.selected.has(r.en));
+        all.indeterminate = !all.checked && customs.some((r) => state.dict.selected.has(r.en));
+      }
+      return;
+    }
+    const inline = e.target.closest('[data-inline]');
+    if (inline) { startInlineEdit(decodeURIComponent(inline.dataset.inline), inline.parentElement); return; }
+    const b = e.target.closest('.row-btn');
+    if (!b) return;
     const en = decodeURIComponent(b.dataset.en || '');
     if (b.dataset.act === 'edit') {
       const row = state.dict.rows.find((r) => r.en === en);
@@ -435,6 +940,21 @@ function bind() {
       askConfirm({ title: '删除自定义词条', text: `确定删除自定义词条「${en}」吗？删除后该词条将恢复为内置译文（如果有）。`, okText: '删除', danger: true, onOk: () => deleteEntry(en) });
     }
   });
+  $('#dictBody').addEventListener('keydown', (e) => {
+    const inline = e.target.closest('[data-inline]');
+    if (inline && (e.key === 'Enter' || e.key === ' ')) {
+      e.preventDefault();
+      startInlineEdit(decodeURIComponent(inline.dataset.inline), inline.parentElement);
+    }
+  });
+  $('#dictSelectAll').addEventListener('change', (e) => {
+    const customs = state.dict.rows.filter((r) => r.source === 'custom');
+    if (e.target.checked) customs.forEach((r) => state.dict.selected.add(r.en));
+    else customs.forEach((r) => state.dict.selected.delete(r.en));
+    renderDict();
+  });
+  $('#btnBatchClear').addEventListener('click', () => { state.dict.selected.clear(); renderDict(); });
+  $('#btnBatchDelete').addEventListener('click', batchDelete);
 
   // entry modal
   $('#modalClose').addEventListener('click', closeEntryModal);
@@ -443,19 +963,65 @@ function bind() {
   $('#modalDelete').addEventListener('click', () => { if (state.modal.en) deleteEntry(state.modal.en); });
   $('#modalBackdrop').addEventListener('mousedown', (e) => { if (e.target === $('#modalBackdrop')) closeEntryModal(); });
 
+  // import modal
+  $('#importClose').addEventListener('click', () => closeOverlay('#importBackdrop'));
+  $('#importCancel').addEventListener('click', () => closeOverlay('#importBackdrop'));
+  $('#btnImportParse').addEventListener('click', parseImportPreview);
+  $('#btnImportSave').addEventListener('click', saveImport);
+  $('#btnImportFile').addEventListener('click', pickImportFile);
+  $('#btnImportClear').addEventListener('click', () => {
+    $('#importText').value = '';
+    state.import.entries = [];
+    state.import.fileName = '';
+    $('#importFileName').hidden = true;
+    $('#importPreview').hidden = true;
+    $('#importRows').innerHTML = '';
+    $('#importResult').hidden = true;
+    $('#importCount').textContent = '共 0 条';
+  });
+  $('#importBackdrop').addEventListener('mousedown', (e) => { if (e.target === $('#importBackdrop')) closeOverlay('#importBackdrop'); });
+
+  // export modal
+  $('#exportClose').addEventListener('click', () => closeOverlay('#exportBackdrop'));
+  $('#exportCancel').addEventListener('click', () => closeOverlay('#exportBackdrop'));
+  $('#btnExportSave').addEventListener('click', runExport);
+  $('#exportFormat').addEventListener('click', (e) => {
+    const b = e.target.closest('.seg-btn'); if (!b) return;
+    state.export.format = b.dataset.format;
+    renderExportPreview();
+  });
+  $('#exportBackdrop').addEventListener('mousedown', (e) => { if (e.target === $('#exportBackdrop')) closeOverlay('#exportBackdrop'); });
+
   // confirm modal
   $('#confirmClose').addEventListener('click', closeConfirm);
   $('#confirmCancel').addEventListener('click', closeConfirm);
   $('#confirmOk').addEventListener('click', runConfirm);
   $('#confirmBackdrop').addEventListener('mousedown', (e) => { if (e.target === $('#confirmBackdrop')) closeConfirm(); });
+
+  [...$$('.modal-backdrop')].forEach(trapFocus);
+
   document.addEventListener('keydown', (e) => {
-    if (e.key === 'Escape') { if (!$('#confirmBackdrop').hidden) closeConfirm(); else if (!$('#modalBackdrop').hidden) closeEntryModal(); }
-    if (e.key === 'Enter' && (e.ctrlKey || e.metaKey) && !$('#modalBackdrop').hidden) saveEntry();
+    if (e.key === 'Escape') {
+      if (!$('#confirmBackdrop').hidden) closeConfirm();
+      else if (!$('#importBackdrop').hidden) closeOverlay('#importBackdrop');
+      else if (!$('#exportBackdrop').hidden) closeOverlay('#exportBackdrop');
+      else if (!$('#modalBackdrop').hidden) closeEntryModal();
+    }
+    if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) {
+      if (!$('#modalBackdrop').hidden) saveEntry();
+      else if (!$('#importBackdrop').hidden) saveImport();
+      else if (!$('#exportBackdrop').hidden) runExport();
+    }
   });
 
   // settings
   $('#btnSaveDir').addEventListener('click', saveDir);
   $('#btnAutoDetect').addEventListener('click', autoDetect);
+  $('#btnExportLogs').addEventListener('click', exportLogs);
+  $('#themeSeg').addEventListener('click', (e) => {
+    const b = e.target.closest('.seg-btn'); if (!b) return;
+    setThemePref(b.dataset.theme);
+  });
   $$('.switch[data-setting]').forEach((sw) => sw.addEventListener('change', () => toggleSetting(sw)));
   $$('[data-open]').forEach((b) => b.addEventListener('click', async () => {
     try { await api.openFolder(b.dataset.open); } catch (e) { toast(e.message, 'error'); }
@@ -467,6 +1033,7 @@ function bind() {
 
 async function init() {
   bind();
+  applyTheme();
   try { state.logs = await api.logs(); } catch (e) { state.logs = []; }
   renderLogs();
   await refresh();
@@ -474,4 +1041,5 @@ async function init() {
   setInterval(() => { if (!state.busy && document.visibilityState === 'visible') refresh(); }, 5000);
 }
 
+applyThemeEarly();
 document.addEventListener('DOMContentLoaded', init);

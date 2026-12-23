@@ -21,8 +21,14 @@ contextBridge.exposeInMainWorld('capyTool', {
   dictStats: () => invoke('dict:stats'),
   dictSearch: (query) => invoke('dict:search', query),
   dictOverrides: () => invoke('dict:overrides'),
+  dictAll: () => invoke('dict:all'),
   dictSet: (en, zh) => invoke('dict:set', { en, zh }),
   dictRemove: (en) => invoke('dict:remove', { en }),
+  dictSetBatch: (entries) => invoke('dict:setBatch', { entries }),
+  dictRemoveBatch: (ens) => invoke('dict:removeBatch', { ens }),
+  importFile: () => invoke('dict:importFile'),
+  saveFile: (opts) => invoke('dict:saveFile', opts || {}),
+  exportLogs: () => invoke('logs:export'),
   onProgress: (cb) => { const h = (_e, p) => cb(p); ipcRenderer.on('localize:progress', h); return () => ipcRenderer.removeListener('localize:progress', h); },
   onLog: (cb) => { const h = (_e, p) => cb(p); ipcRenderer.on('log:push', h); return () => ipcRenderer.removeListener('log:push', h); }
 });
