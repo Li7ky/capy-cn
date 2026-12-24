@@ -10,7 +10,7 @@
 | 项目 | 要求 |
 | --- | --- |
 | 操作系统 | Windows 10/11 x64（工具本身只支持 Windows） |
-| Rust | **≥ 1.77.2**（开发机实测 1.99）；首次构建需要能访问 crates 源，本机已配置 `.cargo/config.toml` 走 rsproxy 镜像并缓存了依赖，可 `--offline` 构建 |
+| Rust | **≥ 1.77.2**（开发机实测 1.99）；首次构建需要能访问 crates 源（仓库已配置 `.cargo/config.toml` 走 rsproxy 镜像），构建一次后依赖会缓存到本机，可 `--offline` 构建 |
 | Node.js | **≥ 22**（仅词典脚本与测试使用，运行成品不需要） |
 | WebView2 | 系统自带（Windows 10/11 默认已安装），成品运行依赖 |
 | 运行工具 | `src-tauri\target\release\capy-zh-tauri.exe`，或 `cargo run`（开发模式） |

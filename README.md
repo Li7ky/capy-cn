@@ -8,7 +8,7 @@
 
 ## 一、先说结论：Capy 有中文吗？有开源项目吗？
 
-1. **Capy 本身没有中文设置。** 本机安装的 Capy 0.13.2（Scrapybara, Inc.）只自带 `locales/en-US.pak`，界面渲染层（`resources/renderer`）里也没有任何 i18n 框架（没有 i18next / react-intl / 语言切换逻辑），所以设置里找不到语言选项，只能通过修改界面层来做汉化。
+1. **Capy 本身没有中文设置。** Capy 0.13.2（Scrapybara, Inc.）只自带 `locales/en-US.pak`，界面渲染层（`resources/renderer`）里也没有任何 i18n 框架（没有 i18next / react-intl / 语言切换逻辑），所以设置里找不到语言选项，只能通过修改界面层来做汉化。
 2. **GitHub 上有两个社区开源汉化项目，但都不适配 0.13.2，也不是图形化工具：**
    - [`wusudewu/capy-zh-patch`](https://github.com/wusudewu/capy-zh-patch)：PowerShell 补丁，通过改写 `_shell.html` 挂载运行时 DOM 汉化脚本；README 写明仅适配 Capy **0.10.0 / 0.9.2**，其他版本会拒绝安装。
    - [`ljm130906/capy-desktop-zh-cn`](https://github.com/ljm130906/capy-desktop-zh-cn)：改自 [`j5tv9nfzhn-hue/capy-desktop-zh-cn`](https://github.com/j5tv9nfzhn-hue/capy-desktop-zh-cn)，有词表与运行时注入，但适配的是 **0.12.0**，且为脚本 / 命令行工程。
@@ -33,8 +33,6 @@
 1. 双击 **`capy-zh-tauri.exe`**。
 2. 工具会自动检测 Capy 安装目录（默认 `%LOCALAPPDATA%\Programs\Capy`）。点击 **「一键汉化」**。
 3. 工具会自动关闭正在运行的 Capy、备份原版界面脚本、写入中文运行时并重新启动 Capy —— 界面立刻变成中文。
-
-> 当前这台电脑上已经完成最终汉化（Capy 0.13.2，6532 条词条 / 212 条匹配规则），直接打开 Capy 就是中文界面。
 
 ### 界面预览
 
@@ -169,7 +167,7 @@ npm run dict:rules     # 规则用例检查
 npm test               # 词典完整性测试（node:test）
 ```
 
-> 也可以 `cd capy-zh-tauri && npm run build` 走 Tauri CLI 打包（需要 `@tauri-apps/cli` 与网络）；本机交付的 exe 是用上面的 `cargo build --release --offline` 直接构建的。
+> 也可以 `cd capy-zh-tauri && npm run build` 走 Tauri CLI 打包（需要 `@tauri-apps/cli` 与网络）；Release 里的 exe 是用上面的 `cargo build --release --offline` 直接构建的。
 
 ---
 
@@ -182,7 +180,7 @@ npm test               # 词典完整性测试（node:test）
 - **数值与转义**：HTML 转义、千分位、无效日期守卫、1000 行导入解析（22ms）、长确认文案弹窗内滚动均通过。
 - **动效规范**：`transition: all` 计数 0、`@starting-style` 与 `prefers-reduced-motion` 生效、按钮按下 `scale(0.97)`、进度条 `scaleX` linear。
 - **词典工程**：`dict:check` 结论 `PASS`；`dict:build` 重建产物与仓库内 `zh-CN.json` 字节一致（MD5 `71f1261a…`）；`npm test` 10 项全部通过。
-- **汉化 / 还原逻辑**：按版本备份 + 追加运行时 + SHA-256 回读校验 + 还原覆盖校验；本机 Capy 0.13.2 的 `acquisition.v1.js` 已由本工具写入 runtime v1.1.0（6532 条词条），备份 SHA-256 与官方原版一致（`45e808d4…eeda19`）。
+- **汉化 / 还原逻辑**：按版本备份 + 追加运行时 + SHA-256 回读校验 + 还原覆盖校验；在 Capy 0.13.2 上实测：`acquisition.v1.js` 已由本工具写入 runtime v1.1.0（6532 条词条），备份 SHA-256 与官方原版一致（`45e808d4…eeda19`）。
 - **旧版迁移**：兼容 Electron 版 `state.json` 的 `dictHash` 算法，升级后不会误报「词典已更新」。
 
 ---
