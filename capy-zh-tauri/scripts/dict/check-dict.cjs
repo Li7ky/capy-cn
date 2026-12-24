@@ -15,7 +15,7 @@ const ROOT = path.resolve(__dirname, '..', '..');
 const terms = require('./terms.cjs');
 
 const DEFAULT_PATHS = {
-  dict: path.join(ROOT, 'src', 'dict', 'zh-CN.json'),
+  dict: path.join(ROOT, 'src-tauri', 'dict', 'zh-CN.json'),
   rules: path.join(ROOT, 'scripts', 'dict', 'rules.json'),
   mtCache: path.join(ROOT, 'scripts', 'dict', 'mt-cache.json'),
   manual: ['manual-core.json', 'manual-extra.json', 'manual-fixes.json'].map((f) =>
@@ -264,52 +264,52 @@ function runChecks(paths = DEFAULT_PATHS, options = {}) {
   let mixed = 0;
   let nonCjk = 0;
   for (const [key, value] of Object.entries(dictEntries)) {
-    if (!key.trim()) add('error', 'src/dict/zh-CN.json', 'empty-key', key, '键为空');
-    if (key !== key.trim()) add('error', 'src/dict/zh-CN.json', 'key-whitespace', key, '键首尾有空白');
+    if (!key.trim()) add('error', 'src-tauri/dict/zh-CN.json', 'empty-key', key, '键为空');
+    if (key !== key.trim()) add('error', 'src-tauri/dict/zh-CN.json', 'key-whitespace', key, '键首尾有空白');
     if (typeof value !== 'string') {
-      add('error', 'src/dict/zh-CN.json', 'value-type', key, '译文不是字符串');
+      add('error', 'src-tauri/dict/zh-CN.json', 'value-type', key, '译文不是字符串');
       continue;
     }
-    if (!value.trim()) add('error', 'src/dict/zh-CN.json', 'empty-value', key, '译文为空');
-    if (value !== value.trim()) add('error', 'src/dict/zh-CN.json', 'value-whitespace', key, '译文首尾有空白');
-    if (value.includes('\r')) add('error', 'src/dict/zh-CN.json', 'value-cr', key, '译文含 \\r');
+    if (!value.trim()) add('error', 'src-tauri/dict/zh-CN.json', 'empty-value', key, '译文为空');
+    if (value !== value.trim()) add('error', 'src-tauri/dict/zh-CN.json', 'value-whitespace', key, '译文首尾有空白');
+    if (value.includes('\r')) add('error', 'src-tauri/dict/zh-CN.json', 'value-cr', key, '译文含 \\r');
     if (countNewlines(value) !== countNewlines(key)) {
-      add('error', 'src/dict/zh-CN.json', 'value-newline', key, '译文换行数与原文不一致');
+      add('error', 'src-tauri/dict/zh-CN.json', 'value-newline', key, '译文换行数与原文不一致');
     }
     for (const t of BANNED_TERMS) {
       if (value.includes(t.word)) {
-        add('error', 'src/dict/zh-CN.json', 'banned-term', key, `出现「${t.word}」，应为「${t.want}」`);
+        add('error', 'src-tauri/dict/zh-CN.json', 'banned-term', key, `出现「${t.word}」，应为「${t.want}」`);
       }
     }
     for (const b of BRAND_ALIASES) {
       if (value.includes(b.alias)) {
-        add('error', 'src/dict/zh-CN.json', 'brand-alias', key, `「${b.alias}」应为 ${b.brand}`);
+        add('error', 'src-tauri/dict/zh-CN.json', 'brand-alias', key, `「${b.alias}」应为 ${b.brand}`);
       }
     }
     const missingBrand = brandKeyMissingLatin(key, value);
     if (missingBrand) {
-      add('error', 'src/dict/zh-CN.json', 'brand-latin', key, `品牌名 ${missingBrand} 被翻译成中文`);
+      add('error', 'src-tauri/dict/zh-CN.json', 'brand-latin', key, `品牌名 ${missingBrand} 被翻译成中文`);
     }
 
     if (value === key) {
       if (!isIdentityBrand(key, value)) {
         untranslated++;
-        add('warn', 'src/dict/zh-CN.json', 'untranslated', key, '译文与原文完全相同');
+        add('warn', 'src-tauri/dict/zh-CN.json', 'untranslated', key, '译文与原文完全相同');
       }
     } else if (!hasCjk(value)) {
       nonCjk++;
-      add('warn', 'src/dict/zh-CN.json', 'no-cjk', key, '译文不含中文');
+      add('warn', 'src-tauri/dict/zh-CN.json', 'no-cjk', key, '译文不含中文');
     }
     if (value.length > THRESHOLDS.maxTranslationLength) {
       longTranslation++;
-      add('warn', 'src/dict/zh-CN.json', 'long-translation', key, `译文 ${value.length} 字符`);
+      add('warn', 'src-tauri/dict/zh-CN.json', 'long-translation', key, `译文 ${value.length} 字符`);
     }
     if (mixedAnomaly(key, value).length) mixed++;
   }
 
   // --- 重复键（原始文本扫描，逐文件） ---
   for (const dup of findDuplicateKeys(dictLoad.raw)) {
-    add('error', 'src/dict/zh-CN.json', 'duplicate-key', dup, '同一对象内重复出现');
+    add('error', 'src-tauri/dict/zh-CN.json', 'duplicate-key', dup, '同一对象内重复出现');
   }
 
   // --- 人工词典源文件 ---
@@ -363,10 +363,10 @@ function runChecks(paths = DEFAULT_PATHS, options = {}) {
     if (typeof value !== 'string' || !value.trim()) continue;
     if (!Object.prototype.hasOwnProperty.call(dictEntries, key)) {
       stale++;
-      add('error', 'src/dict/zh-CN.json', 'stale-build', key, '人工词条未出现在构建产物里，请运行 npm run dict:build');
+      add('error', 'src-tauri/dict/zh-CN.json', 'stale-build', key, '人工词条未出现在构建产物里，请运行 npm run dict:build');
     } else if (dictEntries[key] !== value) {
       stale++;
-      add('error', 'src/dict/zh-CN.json', 'stale-build', key, '构建产物与人工源不一致，请运行 npm run dict:build');
+      add('error', 'src-tauri/dict/zh-CN.json', 'stale-build', key, '构建产物与人工源不一致，请运行 npm run dict:build');
     }
   }
 
@@ -376,13 +376,13 @@ function runChecks(paths = DEFAULT_PATHS, options = {}) {
   const manualKeys = Array.isArray(meta.manualKeys) ? meta.manualKeys : [];
   const manualInDict = manualKeys.filter((k) => Object.prototype.hasOwnProperty.call(dictEntries, k));
   if (meta.entries !== total) {
-    add('warn', 'src/dict/zh-CN.json', 'meta-entries', 'meta.entries', `meta.entries=${meta.entries}，实际 ${total}`);
+    add('warn', 'src-tauri/dict/zh-CN.json', 'meta-entries', 'meta.entries', `meta.entries=${meta.entries}，实际 ${total}`);
   }
   if (meta.rules !== built.rules.length) {
-    add('error', 'src/dict/zh-CN.json', 'meta-rules', 'meta.rules', `meta.rules=${meta.rules}，实际 ${built.rules.length}`);
+    add('error', 'src-tauri/dict/zh-CN.json', 'meta-rules', 'meta.rules', `meta.rules=${meta.rules}，实际 ${built.rules.length}`);
   }
   if (meta.manualEntries !== Object.keys(manualMerged).length) {
-    add('warn', 'src/dict/zh-CN.json', 'meta-manual', 'meta.manualEntries',
+    add('warn', 'src-tauri/dict/zh-CN.json', 'meta-manual', 'meta.manualEntries',
       `meta.manualEntries=${meta.manualEntries}，人工源 ${Object.keys(manualMerged).length} 条`);
   }
 
@@ -425,7 +425,7 @@ function runChecks(paths = DEFAULT_PATHS, options = {}) {
         }
       });
       if (built.rules.length !== rulesLoad.data.length) {
-        add('error', 'src/dict/zh-CN.json', 'stale-build', 'rules', '构建产物规则数与 rules.json 不一致，请运行 npm run dict:build');
+        add('error', 'src-tauri/dict/zh-CN.json', 'stale-build', 'rules', '构建产物规则数与 rules.json 不一致，请运行 npm run dict:build');
       }
     }
   }
@@ -493,7 +493,7 @@ function formatReport(result) {
   }
   lines.push('词典体检报告');
   lines.push('─'.repeat(64));
-  lines.push(`构建产物  src/dict/zh-CN.json             ${String(s.total ?? '-').padStart(5)} 条`);
+  lines.push(`构建产物  src-tauri/dict/zh-CN.json             ${String(s.total ?? '-').padStart(5)} 条`);
   for (const f of s.manualFiles || []) {
     lines.push(`人工源    ${f.file.padEnd(32)} ${String(f.entries).padStart(5)} 条`);
   }

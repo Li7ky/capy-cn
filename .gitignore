@@ -1,7 +1,11 @@
 # 依赖
 node_modules/
 
-# 打包成品与压缩包（Electron 运行时，约 350MB，不入库）
+# 构建产物（Rust / Tauri 编译缓存，约 3.7GB，不入库）
+capy-zh-tauri/src-tauri/target/
+capy-zh-tauri/src-tauri/gen/schemas/
+
+# 打包成品与压缩包
 release/
 
 # 临时文件与日志

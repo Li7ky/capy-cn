@@ -37,7 +37,7 @@ const path = require('path');
 const terms = require('./terms.cjs');
 
 const ROOT = path.join(__dirname, '..', '..');
-const DICT_FILE = path.join(ROOT, 'src', 'dict', 'zh-CN.json');
+const DICT_FILE = path.join(ROOT, 'src-tauri', 'dict', 'zh-CN.json');
 
 const DEFAULT_EXCLUDES = [
   `${path.sep}node_modules${path.sep}`,

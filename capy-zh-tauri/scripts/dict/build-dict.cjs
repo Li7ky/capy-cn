@@ -1,4 +1,4 @@
-// 构建 src/dict/zh-CN.json：人工词典 + 术语归一后的机翻缓存。
+// 构建 src-tauri/dict/zh-CN.json：人工词典 + 术语归一后的机翻缓存。
 //
 //   node build-dict.cjs                  # 构建（可复现：同样的源一定产出同样的文件）
 //   node build-dict.cjs --report out.json # 额外落一份噪声/归一明细，供审计与下一轮补词用
@@ -11,7 +11,7 @@ const crypto = require('crypto');
 const terms = require('./terms.cjs');
 
 const dictDir = __dirname;
-const outFile = path.join(dictDir, '..', '..', 'src', 'dict', 'zh-CN.json');
+const outFile = path.join(dictDir, '..', '..', 'src-tauri', 'dict', 'zh-CN.json');
 
 function readJson(f) { return JSON.parse(fs.readFileSync(path.join(dictDir, f), 'utf8')); }
 function sha256(s) { return crypto.createHash('sha256').update(s).digest('hex'); }

@@ -1,0 +1,149 @@
+use regex::Regex;
+use serde_json::Value;
+use std::sync::OnceLock;
+
+const TEMPLATE: &str = include_str!("../translator.template.js");
+pub const START_MARK: &str = "/* CAPY-ZH-CN:START";
+pub const END_MARK: &str = "/* CAPY-ZH-CN:END */";
+pub const RUNTIME_VERSION: &str = "1.1.0";
+
+fn block_re() -> &'static Regex {
+    static RE: OnceLock<Regex> = OnceLock::new();
+    // 贪婪匹配到最后一个 END 标记：注入块总在文件末尾，词条内容里出现
+    // 伪造的 END 字面量时不会把运行时截断在中间。
+    RE.get_or_init(|| {
+        Regex::new(r"(?:\r?\n)?/\* CAPY-ZH-CN:START[\s\S]*/\* CAPY-ZH-CN:END \*/\r?\n?").unwrap()
+    })
+}
+
+fn version_re() -> &'static Regex {
+    static RE: OnceLock<Regex> = OnceLock::new();
+    RE.get_or_init(|| Regex::new(r"/\* CAPY-ZH-CN:START \| runtime v([\w.\-]+)").unwrap())
+}
+
+fn entries_re() -> &'static Regex {
+    static RE: OnceLock<Regex> = OnceLock::new();
+    RE.get_or_init(|| Regex::new(r#""entries":(\d+)"#).unwrap())
+}
+
+fn template_version(source: &str) -> Option<String> {
+    version_re().captures(source).map(|c| c[1].to_string())
+}
+
+/// 把词条/规则/元数据嵌进模板。< 统一转义为 <，避免注入块被 </script 截断；
+/// 生成代码是 JS 字符串字面量，运行时值不变。
+pub fn build_runtime_source(
+    dict: &Value,
+    rules: &Value,
+    meta: &Value,
+) -> Result<String, String> {
+    let found = template_version(TEMPLATE);
+    if found.as_deref() != Some(RUNTIME_VERSION) {
+        return Err(format!(
+            "中文运行时版本不一致：模板标记为 v{}，代码要求 v{}",
+            found.as_deref().unwrap_or("未知"),
+            RUNTIME_VERSION
+        ));
+    }
+    if contains_script_close(TEMPLATE) {
+        return Err("中文运行时模板中含有 </script，无法安全内联".to_string());
+    }
+    let embed = |v: &Value| -> String {
+        serde_json::to_string(v).unwrap_or_else(|_| "{}".to_string()).replace('<', "\\u003c")
+    };
+    let out = TEMPLATE
+        .replacen("/*__META__*/{}", &embed(meta), 1)
+        .replacen("/*__DICT__*/{}", &embed(dict), 1)
+        .replacen("/*__RULES__*/[]", &embed(rules), 1);
+    if contains_script_close(&out) {
+        return Err("生成的中文运行时包含 </script，已中止以保护 Capy 界面脚本".to_string());
+    }
+    Ok(out)
+}
+
+fn contains_script_close(s: &str) -> bool {
+    s.to_lowercase().contains("</script")
+}
+
+pub fn has_injection(content: &str) -> bool {
+    content.contains(START_MARK) && content.contains(END_MARK)
+}
+
+pub fn strip_injection(content: &str) -> String {
+    let stripped = block_re().replace_all(content, "");
+    let re = Regex::new(r"\n+$").unwrap();
+    re.replace(&stripped, "\n").to_string()
+}
+
+pub fn parse_injected_meta(content: &str) -> Option<serde_json::Value> {
+    // 只在注入块内部解析：原版 bundle 里可能出现 "entries":<数字> 字面量，
+    // 全文搜索会抓到块外的错误匹配。
+    let start = content.find(START_MARK)?;
+    let tail = &content[start..];
+    let end = tail.find(END_MARK)? + END_MARK.len();
+    let block = &tail[..end];
+    let m = version_re().captures(block)?;
+    let runtime_version = m.get(1)?.as_str().to_string();
+    let entries = entries_re()
+        .captures(block)
+        .and_then(|c| c.get(1))
+        .and_then(|e| e.as_str().parse::<u64>().ok());
+    Some(serde_json::json!({
+        "runtimeVersion": runtime_version,
+        "entries": entries,
+    }))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    fn sample_runtime() -> String {
+        build_runtime_source(
+            &json!({"New thread": "新建会话"}),
+            &json!([]),
+            &json!({"version": RUNTIME_VERSION, "entries": 1, "rules": 0}),
+        )
+        .unwrap()
+    }
+
+    #[test]
+    fn runtime_source_embeds_dict_and_marks() {
+        let src = sample_runtime();
+        assert!(src.contains(START_MARK));
+        assert!(src.contains(END_MARK));
+        assert!(src.contains("新建会话"));
+        assert!(!src.to_lowercase().contains("</script"));
+    }
+
+    #[test]
+    fn injection_roundtrip_restores_original() {
+        let original = "console.log('capy');\n";
+        let patched = format!("{}\n\n{}\n", original.trim_end(), sample_runtime());
+        assert!(has_injection(&patched));
+        let stripped = strip_injection(&patched);
+        assert_eq!(stripped, original);
+        assert!(!has_injection(&stripped));
+    }
+
+    #[test]
+    fn parse_meta_reads_version_and_entries() {
+        let patched = format!("orig\n\n{}\n", sample_runtime());
+        let meta = parse_injected_meta(&patched).unwrap();
+        assert_eq!(meta["runtimeVersion"], RUNTIME_VERSION);
+        assert_eq!(meta["entries"], 1);
+    }
+
+    #[test]
+    fn strip_keeps_content_after_fake_end_marker() {
+        let runtime = build_runtime_source(
+            &json!({"x": "/* CAPY-ZH-CN:END */"}),
+            &json!([]),
+            &json!({"version": RUNTIME_VERSION, "entries": 1}),
+        )
+        .unwrap();
+        let patched = format!("orig\n\n{}\n", runtime);
+        assert_eq!(strip_injection(&patched), "orig\n");
+    }
+}

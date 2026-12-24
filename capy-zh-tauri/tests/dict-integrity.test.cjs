@@ -8,7 +8,7 @@ const path = require('node:path');
 const { spawnSync } = require('node:child_process');
 
 const checker = require('../scripts/dict/check-dict.cjs');
-const BASE = require('../src/dict/zh-CN.json');
+const BASE = require('../src-tauri/dict/zh-CN.json');
 
 const SCRIPT = path.join(__dirname, '..', 'scripts', 'dict', 'check-dict.cjs');
 const ENTRY_RE = /[\u4e00-\u9fff]/;
@@ -86,7 +86,7 @@ test('真实词典逐条复核：术语、品牌、空白、换行、规则都�
 });
 
 test('脚本与人工词典不含重复键', () => {
-  const files = ['src/dict/zh-CN.json', 'scripts/dict/rules.json'];
+  const files = ['src-tauri/dict/zh-CN.json', 'scripts/dict/rules.json'];
   for (const rel of files) {
     const raw = fs.readFileSync(path.join(__dirname, '..', rel), 'utf8');
     assert.deepEqual(checker.findDuplicateKeys(raw), [], `${rel} 存在重复键`);
@@ -209,8 +209,8 @@ test('基线机制本身仍生效：登记的问题在常规模式只提示、�
 
   // 人造两类债：构建产物里的违禁术语，以及构建产物落后于人工源
   const baseline = [
-    { file: 'src/dict/zh-CN.json', key: 'Thread list', rule: 'banned-term', note: '故意保留的术语债' },
-    { file: 'src/dict/zh-CN.json', key: 'Thread list', rule: 'stale-build', note: '故意不重新构建' }
+    { file: 'src-tauri/dict/zh-CN.json', key: 'Thread list', rule: 'banned-term', note: '故意保留的术语债' },
+    { file: 'src-tauri/dict/zh-CN.json', key: 'Thread list', rule: 'stale-build', note: '故意不重新构建' }
   ];
   const paths = { dict: dictFile, rules: null, manual: [manualFile], mtCache: null };
 

@@ -1,0 +1,22 @@
+{
+  "name": "capy-zh-tauri",
+  "productName": "Capy汉化工具",
+  "version": "1.1.0",
+  "description": "Capy 桌面端一键汉化工具（Tauri 2 / WebView2 版）",
+  "license": "MIT",
+  "private": true,
+  "scripts": {
+    "tauri": "tauri",
+    "build": "tauri build",
+    "dev": "tauri dev",
+    "dict:build": "node scripts/dict/build-dict.cjs",
+    "dict:check": "node scripts/dict/check-dict.cjs",
+    "dict:audit": "node scripts/dict/audit.cjs",
+    "dict:rules": "node scripts/dict/check-rules.cjs",
+    "dict:fix": "node scripts/dict/fix-manual.cjs",
+    "test": "node --test tests/"
+  },
+  "devDependencies": {
+    "@tauri-apps/cli": "^2.9.0"
+  }
+}

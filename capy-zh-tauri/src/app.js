@@ -19,7 +19,7 @@ const state = {
   logs: [],
   page: 'overview',
   busy: false,
-  dict: { query: '', filter: 'all', page: 1, pages: 1, total: 0, pageSize: 50, rows: [], selected: new Set() },
+  dict: { query: '', filter: 'all', page: 1, pages: 1, total: 0, pageSize: 50, rows: [], selected: new Set(), index: null },
   modal: { mode: 'add', en: '' },
   import: { entries: [], fileName: '' },
   export: { format: 'json', all: null },
@@ -46,19 +46,41 @@ function hl(text, query) {
   return out;
 }
 function fmtTime(iso) {
-  try { const d = new Date(iso); return d.toTimeString().slice(0, 8); } catch (e) { return ''; }
+  if (!iso) return '';
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return '';
+  return d.toTimeString().slice(0, 8);
 }
 function fmtDateTime(iso) {
-  try {
-    const d = new Date(iso);
-    const p = (n) => String(n).padStart(2, '0');
-    return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`;
-  } catch (e) { return ''; }
+  if (!iso) return '';
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return '';
+  const p = (n) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`;
 }
 function today() {
   const d = new Date();
   const p = (n) => String(n).padStart(2, '0');
   return `${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}`;
+}
+async function copyText(text) {
+  try {
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      await navigator.clipboard.writeText(text);
+      return true;
+    }
+  } catch (e) { /* fall through */ }
+  try {
+    const ta = document.createElement('textarea');
+    ta.value = text;
+    ta.style.position = 'fixed';
+    ta.style.opacity = '0';
+    document.body.appendChild(ta);
+    ta.select();
+    const ok = document.execCommand('copy');
+    ta.remove();
+    return ok;
+  } catch (e) { return false; }
 }
 
 /* ---------------- Toast ---------------- */
@@ -77,7 +99,7 @@ function toast(message, type = 'info') {
     closed = true;
     clearTimeout(timer);
     el.classList.add('out');
-    setTimeout(() => el.remove(), 240);
+    setTimeout(() => el.remove(), 180);
   };
   el.querySelector('.toast-close').addEventListener('click', close);
   const timer = setTimeout(close, type === 'error' ? 8000 : 4500);
@@ -102,7 +124,7 @@ function applyTheme() {
     b.setAttribute('aria-checked', on ? 'true' : 'false');
   });
   const hint = $('#themeHint');
-  if (hint) hint.textContent = pref === 'system' ? `跟随系统 · 当前${resolved === 'light' ? '亮色' : '暗色'}` : `已固定为${THEME_LABEL[pref]}`;
+  if (hint) hint.textContent = pref === 'system' ? `跟随系统，当前${resolved === 'light' ? '亮色' : '暗色'}` : `已固定为${THEME_LABEL[pref]}`;
 }
 function applyThemeEarly() {
   const resolved = cachedTheme === 'system' ? (mqLight.matches ? 'light' : 'dark') : cachedTheme;
@@ -170,37 +192,37 @@ function switchPage(page) {
 /* ---------------- Status rendering ---------------- */
 const STATUS_UI = {
   not_installed: {
-    pill: 'err', ring: '', eyebrow: '未检测到 Capy',
+    pill: 'err', ring: 'err', stamp: '未检测', eyebrow: '未检测到 Capy',
     title: '未找到 Capy 安装', desc: '请确认已安装 Capy 桌面端，或在“设置”中手动指定包含 Capy.exe 的安装目录。',
     apply: '一键汉化', dot: 'warn'
   },
   not_localized: {
-    pill: '', ring: '', eyebrow: '准备就绪 · 简体中文',
+    pill: '', ring: '', stamp: '未汉化', eyebrow: '准备就绪，简体中文',
     title: '让 Capy 说中文', desc: '一键注入中文本地化运行时：界面文案实时翻译为简体中文，不改动应用逻辑、不读取账号数据，随时可以还原原版。',
     apply: '一键汉化', dot: 'warn'
   },
   localized: {
-    pill: 'ok', ring: 'ok', eyebrow: '汉化生效中 · 简体中文',
+    pill: 'ok', ring: 'ok', stamp: '已汉化', eyebrow: '汉化生效中，简体中文',
     title: 'Capy 已切换为中文', desc: '界面文本已由中文运行时实时翻译。如果 Capy 自动更新导致汉化失效，只需回来再次点击“重新应用”即可。',
     apply: '重新应用', dot: 'ok'
   },
   needs_reapply: {
-    pill: 'warn', ring: 'warn', eyebrow: '检测到版本变化',
+    pill: 'warn', ring: 'warn', stamp: '需重新应用', eyebrow: '检测到版本变化',
     title: 'Capy 已更新，重新应用即可', desc: '新版本会覆盖界面脚本。原版备份仍然保留，点击“重新应用”即可恢复中文界面。',
     apply: '重新应用', dot: 'warn'
   },
   dict_changed: {
-    pill: 'warn', ring: 'warn', eyebrow: '词典已更新',
+    pill: 'warn', ring: 'warn', stamp: '词典已更新', eyebrow: '词典已更新',
     title: '新词条等待写入 Capy', desc: '你添加或修改了自定义词条 / 内置词典已更新。点击“重新应用”，把最新词典写入 Capy。',
     apply: '重新应用', dot: 'warn'
   },
   updated: {
-    pill: 'err', ring: 'warn', eyebrow: 'Capy 已更新 · 汉化失效',
+    pill: 'err', ring: 'warn', stamp: '汉化已失效', eyebrow: 'Capy 已更新，汉化失效',
     title: 'Capy 更新后汉化已失效', desc: 'Capy 自动更新覆盖了界面脚本，原版备份仍然保留。点击“重新应用”，无需重新配置即可恢复中文界面。',
     apply: '重新应用', dot: 'warn'
   },
   restored: {
-    pill: 'warn', ring: '', eyebrow: '原版状态',
+    pill: 'warn', ring: '', stamp: '已还原', eyebrow: '原版状态',
     title: '已还原为英文原版', desc: 'Capy 界面脚本已恢复为官方原始版本。随时可以再次一键汉化。',
     apply: '一键汉化', dot: 'warn'
   }
@@ -219,14 +241,16 @@ function renderStatus() {
   $('#heroEyebrow').textContent = ui.eyebrow;
   $('#heroTitle').textContent = ui.title;
   $('#heroDesc').textContent = ui.desc;
+  $('#stampText').textContent = ui.stamp;
   $('#statusRing').className = 'ring ' + ui.ring + (state.busy ? ' run' : '');
   $('#heroVersion').textContent = c.installed ? `Capy ${c.version}` : '未检测到 Capy';
+  $('#brandSub').textContent = c.installed ? `Capy ${c.version}，${c.running ? '运行中' : '未运行'}` : '未检测到 Capy';
 
   const chips = [];
   if (c.installed) chips.push(`<span class="meta-chip"><b>版本</b> ${esc(c.version)}</span>`);
   if (c.installed) chips.push(`<span class="meta-chip" title="${esc(c.dir)}"><b>目录</b> ${esc(c.dir)}</span>`);
   if (c.appliedAt && c.status === 'localized') chips.push(`<span class="meta-chip"><b>应用时间</b> ${esc(fmtDateTime(c.appliedAt))}</span>`);
-  if (c.status === 'localized' && c.patchedEntries) chips.push(`<span class="meta-chip"><b>已写入</b> ${c.patchedEntries} 条词条</span>`);
+  if (c.status === 'localized' && c.patchedEntries) chips.push(`<span class="meta-chip"><b>已写入</b> ${Number(c.patchedEntries).toLocaleString('zh-CN')} 条词条</span>`);
   if (c.status === 'localized' && c.appliedVersion && c.appliedVersion !== c.version) chips.push(`<span class="meta-chip"><b>旧版</b> ${esc(c.appliedVersion)}</span>`);
   $('#heroMeta').innerHTML = chips.join('');
 
@@ -243,10 +267,6 @@ function renderStatus() {
   $('#btnAddEntry').disabled = state.busy;
   $('#btnApply').setAttribute('aria-busy', state.busy ? 'true' : 'false');
 
-  const dot = $('#sideDot');
-  dot.className = 'status-dot ' + (c.running ? 'run' : ui.dot);
-  $('#sideCapyName').textContent = c.installed ? `Capy ${c.version}` : '未检测到 Capy';
-  $('#sideCapyMeta').textContent = c.installed ? `${c.running ? '运行中 · ' : ''}${c.statusText}` : '请在设置中指定目录';
 }
 
 function renderStats() {
@@ -254,10 +274,17 @@ function renderStats() {
   if (!s) return;
   const c = s.capy, d = s.dict;
   $('#statEntries').textContent = Number(d.entries).toLocaleString('zh-CN');
-  $('#statEntriesSub').textContent = `人工精校 ${d.manualEntries} · 自定义 ${d.customEntries} · 机器翻译 ${Math.max(0, d.baseEntries - d.manualEntries)}`;
+  $('#statEntriesSub').textContent = `人工精校 ${Number(d.manualEntries).toLocaleString('zh-CN')}，自定义 ${Number(d.customEntries).toLocaleString('zh-CN')}，机器翻译 ${Math.max(0, d.baseEntries - d.manualEntries).toLocaleString('zh-CN')}`;
+  $('#statEntriesSub').title = $('#statEntriesSub').textContent;
   $('#statRules').textContent = Number(d.rules).toLocaleString('zh-CN');
   $('#statBackup').textContent = c.backupReady ? '已就绪' : (c.installed ? '未备份' : '—');
-  $('#statBackupSub').textContent = c.backupReady ? `原版备份 · 版本 ${c.backupVersion}` : (c.installed ? '首次汉化时自动创建原版备份' : '等待检测到 Capy');
+  $('#statBackupSub').textContent = c.backupReady ? `原版备份，版本 ${c.backupVersion}` : (c.installed ? '首次汉化时自动创建原版备份' : '等待检测到 Capy');
+  $('#statBackupSub').title = $('#statBackupSub').textContent;
+  const applied = fmtDateTime(c.appliedAt);
+  $('#statApplied').textContent = applied ? applied.slice(5) : '—';
+  $('#statApplied').title = applied || '';
+  $('#statAppliedSub').textContent = applied ? `Capy ${c.appliedVersion || c.version}` : '尚未应用';
+  $('#statAppliedSub').title = $('#statAppliedSub').textContent;
 }
 
 function renderSettings() {
@@ -269,13 +296,23 @@ function renderSettings() {
   const hint = $('#capyDirHint');
   hint.className = 'path-hint';
   hint.innerHTML = c.installed
-    ? `已检测到 <b class="ok-text">Capy ${esc(c.version)}</b> · <code>${esc(c.dir)}</code>${c.running ? ' · <span class="run-text">运行中</span>' : ''}`
+    ? `已检测到 <b class="ok-text">Capy ${esc(c.version)}</b>，<code>${esc(c.dir)}</code>${c.running ? '，<span class="run-text">运行中</span>' : ''}`
     : '尚未检测到 Capy。点击“自动检测”，或填写 Capy.exe 所在目录后点击“保存”。';
   $('#dataDirText').textContent = s.tool.dataDir;
+  $('#dataDirText').title = s.tool.dataDir;
   $('#backupDirText').textContent = s.tool.backupDir;
+  $('#backupDirText').title = s.tool.backupDir;
   $('#capyDirText').textContent = c.dir || '—';
-  $('#dictVersionText').textContent = `v${d.version} · ${d.entries} 条词条 · ${d.rules} 条规则`;
-  if ($('#logDirText')) $('#logDirText').textContent = s.tool.dataDir + '\\logs\\app.log';
+  $('#capyDirText').title = c.dir || '';
+  $('#dictVersionText').textContent = `v${d.version}，${Number(d.entries).toLocaleString('zh-CN')} 条词条，${Number(d.rules).toLocaleString('zh-CN')} 条规则`;
+  const toolVer = (s.tool && s.tool.version) || '1.1.0';
+  if ($('#toolVersionText')) $('#toolVersionText').textContent = toolVer;
+  if ($('#helpToolVersion')) $('#helpToolVersion').textContent = `Capy 汉化工具 ${toolVer}`;
+  if ($('#logDirText')) {
+    const logPath = s.tool.dataDir + '\\logs\\app.log';
+    $('#logDirText').textContent = logPath;
+    $('#logDirText').title = logPath;
+  }
   $$('.switch[data-setting]').forEach((sw) => { sw.checked = !!st[sw.dataset.setting]; sw.disabled = state.busy; });
   $('#dictNote').hidden = !(c.status === 'dict_changed');
   applyTheme();
@@ -313,9 +350,9 @@ function updateProgress(p) {
   box.hidden = false;
   const pct = Math.max(0, Math.min(100, Number(p.percent) || 0));
   const stage = progressStage(pct);
-  $('#progressText').textContent = `${PROGRESS_STEPS[stage]} · ${p.message || '处理中…'}`;
+  $('#progressText').textContent = p.message || '处理中…';
   $('#progressPct').textContent = pct + '%';
-  $('#progressBar').style.width = pct + '%';
+  $('#progressBar').style.transform = `scaleX(${pct / 100})`;
   renderProgressSteps(stage);
 }
 function syncBusy() {
@@ -363,7 +400,7 @@ async function doApply() {
   try {
     const res = await api.apply();
     updateProgress({ percent: 100, message: '汉化完成' });
-    toast(res.launched ? '汉化完成，Capy 已启动 🎉' : '汉化完成，打开 Capy 即可看到中文界面', 'success');
+    toast(res.launched ? '汉化完成，Capy 已启动' : '汉化完成，打开 Capy 即可看到中文界面', 'success');
     await refresh();
   } catch (e) {
     toast('汉化失败：' + e.message, 'error');
@@ -465,7 +502,7 @@ function renderBatchBar() {
 function renderDict() {
   const { rows, total, query } = state.dict;
   const meta = state.status ? state.status.dict : { version: '1.0.0', manualEntries: 0, customEntries: 0, baseEntries: 0 };
-  $('#dictMeta').textContent = `共 ${total.toLocaleString('zh-CN')} 条 · 词典 v${meta.version} · 人工精校 ${meta.manualEntries} · 机器翻译 ${Math.max(0, meta.baseEntries - meta.manualEntries)} · 自定义 ${meta.customEntries}`;
+  $('#dictMeta').textContent = `共 ${total.toLocaleString('zh-CN')} 条，词典 v${meta.version}，人工精校 ${Number(meta.manualEntries).toLocaleString('zh-CN')}，机器翻译 ${Math.max(0, meta.baseEntries - meta.manualEntries).toLocaleString('zh-CN')}，自定义 ${Number(meta.customEntries).toLocaleString('zh-CN')}`;
   const body = $('#dictBody');
   body.innerHTML = rows.map((r) => {
     const isCustom = r.source === 'custom';
@@ -477,7 +514,7 @@ function renderDict() {
       <td class="col-zh">${isCustom
         ? `<div class="zh-text editable" data-inline="${encodeURIComponent(r.en)}" tabindex="0" role="button" title="点击编辑译文">${hl(r.zh, query)}</div>`
         : `<div class="zh-text">${hl(r.zh, query)}</div>`}</td>
-      <td><span class="src-badge ${esc(r.source)}">${SOURCE_LABEL[r.source] || r.source}</span></td>
+      <td><span class="src-badge ${esc(r.source)}">${SOURCE_LABEL[r.source] || esc(r.source)}</span></td>
       <td class="col-act">
         <span class="row-act">
           <button class="row-btn" data-act="edit" data-en="${encodeURIComponent(r.en)}" title="编辑词条" aria-label="编辑词条"><svg class="ic"><use href="#i-edit"/></svg></button>
@@ -516,6 +553,7 @@ function startInlineEdit(en, cell) {
     if (!save || !val || val === row.zh) { renderDict(); return; }
     try {
       await api.dictSet(en, val);
+      state.dict.index = null;
       toast('译文已更新，重新应用后生效', 'success');
       await refresh();
       await loadDict(state.dict.page);
@@ -551,6 +589,7 @@ async function saveEntry() {
   if (!zh) { toast('请填写中文译文', 'error'); return; }
   try {
     await api.dictSet(en, zh);
+    state.dict.index = null;
     closeEntryModal();
     toast('词条已保存，重新应用后生效', 'success');
     await refresh();
@@ -560,6 +599,7 @@ async function saveEntry() {
 async function deleteEntry(en) {
   try {
     await api.dictRemove(en);
+    state.dict.index = null;
     state.dict.selected.delete(en);
     closeEntryModal();
     toast('自定义词条已删除', 'success');
@@ -569,26 +609,38 @@ async function deleteEntry(en) {
 }
 
 /* ---------------- Import ---------------- */
-function csvSplit(line) {
-  const out = [];
+function parseCsvRows(text) {
+  const rows = [];
+  let row = [];
   let cur = '';
   let quoted = false;
-  for (let i = 0; i < line.length; i += 1) {
-    const ch = line[i];
+  for (let i = 0; i < text.length; i += 1) {
+    const ch = text[i];
     if (quoted) {
-      if (ch === '"' && line[i + 1] === '"') { cur += '"'; i += 1; }
+      if (ch === '"' && text[i + 1] === '"') { cur += '"'; i += 1; }
       else if (ch === '"') quoted = false;
       else cur += ch;
     } else if (ch === '"') quoted = true;
-    else if (ch === ',') { out.push(cur); cur = ''; }
-    else cur += ch;
+    else if (ch === ',') { row.push(cur); cur = ''; }
+    else if (ch === '\n') { row.push(cur); rows.push(row); row = []; cur = ''; }
+    else if (ch !== '\r') cur += ch;
   }
-  out.push(cur);
-  return out.map((s) => s.trim());
+  if (cur.length || row.length) { row.push(cur); rows.push(row); }
+  return rows.map((r) => r.map((s) => s.trim()));
 }
 
 function entriesFromJson(data) {
   const entries = [];
+  const EN_KEYS = ['en', 'english', 'src', 'key', 'original', 'text', 'en_text'];
+  const ZH_KEYS = ['zh', 'cn', 'chinese', 'translation', 'value', 'dst', 't', 'zh_cn'];
+  // 包装对象的元信息字段：字符串值会被误当成词条，容器字段（dict/entries/rows 等）不能跳过
+  const META_KEYS = {
+    name: 1, names: 1, version: 1, ver: 1, generatedat: 1, exportedat: 1, updatedat: 1,
+    createdat: 1, source: 1, sourcedigest: 1, meta: 1, manualkeys: 1, manualentries: 1,
+    machineentries: 1, rules: 1, dictsize: 1, rulescount: 1, count: 1, total: 1,
+    page: 1, pages: 1, pagesize: 1, pageindex: 1, limit: 1, offset: 1, hasmore: 1
+  };
+  const CJK = /[一-鿿]/;
   const pushPair = (en, zh) => {
     const key = String(en == null ? '' : en).trim();
     if (!key) return;
@@ -598,25 +650,47 @@ function entriesFromJson(data) {
     for (const k of keys) if (Object.prototype.hasOwnProperty.call(obj, k)) return obj[k];
     return undefined;
   };
+  // {en,zh[,source...]} 形态的词条对象。{英文:中文} 映射的值是中文，
+  // en 侧出现 CJK 或键过多时判定为映射而不是词条对象，避免整批丢失。
+  const entryShape = (obj) => {
+    if (!obj || typeof obj !== 'object' || Array.isArray(obj)) return null;
+    if (Object.keys(obj).length > 10) return null;
+    const en = pick(obj, EN_KEYS);
+    if (en == null || CJK.test(String(en))) return null;
+    const zh = pick(obj, ZH_KEYS);
+    return [en, zh == null ? '' : zh];
+  };
   const walk = (node) => {
     if (node == null) return;
     if (Array.isArray(node)) {
       for (const item of node) {
-        if (typeof item === 'string') pushPair(item, '');
-        else if (item && typeof item === 'object') {
-          const en = pick(item, ['en', 'english', 'src', 'key', 'original', 'text']);
-          const zh = pick(item, ['zh', 'cn', 'chinese', 'translation', 'value', 'dst', 't']);
-          pushPair(en, zh);
+        if (typeof item === 'string') { pushPair(item, ''); continue; }
+        if (Array.isArray(item)) {
+          if (item.length >= 2) pushPair(item[0], item[1]);
+          continue;
         }
+        const pair = entryShape(item);
+        if (pair) pushPair(pair[0], pair[1]);
+        else if (item && typeof item === 'object') walk(item);
       }
       return;
     }
     if (typeof node === 'object') {
-      const nested = pick(node, ['dict', 'entries', 'overrides', 'data']);
-      if (nested && typeof nested === 'object') { walk(nested); return; }
+      const pair = entryShape(node);
+      if (pair) { pushPair(pair[0], pair[1]); return; }
       for (const [k, v] of Object.entries(node)) {
+        if (META_KEYS[k.toLowerCase()]) continue;
         if (typeof v === 'string') pushPair(k, v);
-        else if (v && typeof v === 'object') pushPair(pick(v, ['en', 'en_text']) || k, pick(v, ['zh', 'zh_cn', 'translation']));
+        else if (v && typeof v === 'object') {
+          const sub = entryShape(v);
+          if (sub) pushPair(sub[0], sub[1]);
+          else {
+            // {"英文": {"zh": "中文"}} 嵌套值形式
+            const innerZh = Array.isArray(v) ? null : pick(v, ZH_KEYS);
+            if (innerZh != null) pushPair(k, innerZh);
+            else walk(v);
+          }
+        }
       }
     }
   };
@@ -648,17 +722,33 @@ function parseImportText(raw) {
     } catch (e) { /* fall back to line parsing */ }
   }
   const lines = text.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
-  const pairLike = lines.filter((l) => l.includes('\t') || /^[^=]{1,200}=[^=]/.test(l) || (l.includes(',') && !l.startsWith('{'))).length;
-  const useCsv = pairLike >= Math.ceil(lines.length * 0.6) && lines.some((l) => l.includes(','));
+  const csvRows = parseCsvRows(text).filter((r) => r.some((c) => c !== ''));
+  const isHeaderRow = (cols) => cols.length >= 2
+    && /^(en|english|原文)$/i.test(cols[0])
+    && /^(zh|cn|chinese|译文|中文)$/i.test(cols[1]);
+  const headerIdx = csvRows.findIndex(isHeaderRow);
+  const header = headerIdx >= 0 ? csvRows[headerIdx] : null;
+  const hasSourceCol = !!(header && header.length >= 3 && /^(source|来源)$/i.test(header[2]));
+  const csvLike = csvRows.filter((cols) => cols.length >= 2 && /[\u4e00-\u9fff]/.test(cols[1] || '')).length;
+  const useCsv = !!header || (csvLike >= Math.ceil(csvRows.length * 0.6) && csvRows.some((cols) => cols.length >= 2));
   const entries = [];
+  if (useCsv) {
+    for (let i = 0; i < csvRows.length; i += 1) {
+      if (i === headerIdx) continue;
+      const cols = csvRows[i];
+      if (!cols.length) continue;
+      let zhCols = cols.slice(1);
+      if (hasSourceCol && zhCols.length >= 2) zhCols = zhCols.slice(0, -1);
+      else if (!hasSourceCol && zhCols.length > 1 && /^(manual|auto|custom)$/i.test(zhCols[zhCols.length - 1].trim())) zhCols = zhCols.slice(0, -1);
+      entries.push({ en: cols[0], zh: zhCols.join(' ') });
+    }
+    return { mode: 'csv', entries: mergeEntries(entries) };
+  }
   for (const line of lines) {
-    if (/^(en|english|原文)\s*[,\t]+\s*(zh|cn|chinese|译文|中文)\s*$/i.test(line)) continue;
+    if (/^(en|english|原文)\s*[,\t]+\s*(zh|cn|chinese|译文|中文)(\s*[,\t]+\s*(source|来源))?\s*$/i.test(line)) continue;
     if (line.includes('\t')) {
       const parts = line.split('\t');
       entries.push({ en: parts[0], zh: parts.slice(1).join('\t') });
-    } else if (useCsv && line.includes(',')) {
-      const cols = csvSplit(line);
-      entries.push({ en: cols[0], zh: cols.slice(1).join(' ') });
     } else if (/^[^=]{1,400}=/.test(line)) {
       const idx = line.indexOf('=');
       entries.push({ en: line.slice(0, idx), zh: line.slice(idx + 1) });
@@ -666,7 +756,7 @@ function parseImportText(raw) {
       entries.push({ en: line, zh: '' });
     }
   }
-  return { mode: useCsv ? 'csv' : 'lines', entries: mergeEntries(entries) };
+  return { mode: 'lines', entries: mergeEntries(entries) };
 }
 
 async function openImport() {
@@ -704,9 +794,10 @@ function parseImportPreview() {
   box.innerHTML = res.entries.map((e, i) => {
     const existing = index.get(e.en);
     const same = existing && existing.zh === e.zh && e.zh;
+    const shortZh = existing && existing.zh.length > 18 ? existing.zh.slice(0, 18) + '…' : (existing ? existing.zh : '');
     const badge = !existing ? '<span class="src-badge auto">新词条</span>'
-      : same ? '<span class="src-badge manual">已存在且译文相同 · 跳过</span>'
-        : `<span class="src-badge custom">将覆盖：${esc(existing.zh)}</span>`;
+      : same ? '<span class="src-badge manual">已存在且译文相同，跳过</span>'
+        : `<span class="src-badge custom" title="将覆盖：${esc(existing.zh)}">将覆盖：${esc(shortZh)}</span>`;
     return `<div class="import-row${same ? ' skipped' : ''}" data-i="${i}">
       <div class="import-en" title="${esc(e.en)}">${esc(e.en)}</div>
       <input class="import-zh" data-i="${i}" value="${esc(e.zh)}" placeholder="${existing ? esc(existing.zh) : '填写中文译文'}" aria-label="第 ${i + 1} 条中文译文" spellcheck="false">
@@ -714,7 +805,7 @@ function parseImportPreview() {
     </div>`;
   }).join('');
   const filled = res.entries.filter((e) => e.zh).length;
-  $('#importPreviewCount').textContent = `${res.entries.length} 条 · 已带译文 ${filled} 条`;
+  $('#importPreviewCount').textContent = `${res.entries.length} 条，已带译文 ${filled} 条`;
   $('#importCount').textContent = `共 ${res.entries.length} 条${res.mode === 'json' ? '（JSON）' : res.mode === 'csv' ? '（CSV）' : '（逐行）'}`;
   $('#importPreview').hidden = false;
   $('#importResult').hidden = true;
@@ -756,7 +847,9 @@ async function pickImportFile() {
     state.import.fileName = res.name;
     const tag = $('#importFileName');
     tag.hidden = false;
-    tag.textContent = `${res.name} · ${(res.text.length / 1024).toFixed(1)} KB`;
+    const size = res.text.length < 1024 ? `${res.text.length} B` : `${(res.text.length / 1024).toFixed(1)} KB`;
+    tag.textContent = `${res.name}（${size}）`;
+    tag.title = res.name;
     parseImportPreview();
   } catch (e) { toast('读取文件失败：' + e.message, 'error'); }
 }
@@ -833,6 +926,7 @@ async function batchDelete() {
     onOk: async () => {
       try {
         const r = await api.dictRemoveBatch(ens);
+        state.dict.index = null;
         state.dict.selected.clear();
         toast(`已删除 ${r.removed} 条自定义词条`, 'success');
         await refresh();
@@ -872,6 +966,26 @@ async function exportLogs() {
     if (r && r.canceled) return;
     toast('日志已导出 → ' + r.path, 'success');
   } catch (e) { toast('导出日志失败：' + e.message, 'error'); }
+}
+
+/* ---------------- Specimen ---------------- */
+async function loadSpecimen() {
+  const box = $('#specimen');
+  const list = $('#specimenList');
+  if (!box || !list) return;
+  try {
+    const res = await api.dictSearch({ query: '', filter: 'manual', page: 1, pageSize: 50 });
+    const rows = (res && res.rows) || [];
+    const good = rows.filter((r) => /^[A-Za-z][A-Za-z ,.'!?-]{3,25}$/.test(r.en) && r.zh && r.zh.length <= 14);
+    const picked = (good.length >= 4 ? good : rows).slice(0, 4);
+    if (!picked.length) { box.hidden = true; $('#hero').classList.add('no-specimen'); return; }
+    list.innerHTML = picked.map((r) => `<li class="specimen-row"><span class="specimen-en" title="${esc(r.en)}">${esc(r.en)}</span><span class="specimen-leader" aria-hidden="true"></span><span class="specimen-zh" title="${esc(r.zh)}">${esc(r.zh)}</span></li>`).join('');
+    box.hidden = false;
+    $('#hero').classList.remove('no-specimen');
+  } catch (e) {
+    box.hidden = true;
+    $('#hero').classList.add('no-specimen');
+  }
 }
 
 /* ---------------- Bind ---------------- */
@@ -1026,6 +1140,17 @@ function bind() {
   $$('[data-open]').forEach((b) => b.addEventListener('click', async () => {
     try { await api.openFolder(b.dataset.open); } catch (e) { toast(e.message, 'error'); }
   }));
+  $$('[data-copy]').forEach((b) => b.addEventListener('click', async () => {
+    const map = { data: '#dataDirText', backup: '#backupDirText', capy: '#capyDirText', logs: '#logDirText' };
+    const el = $(map[b.dataset.copy] || '');
+    const text = el ? el.textContent.trim() : '';
+    if (!text || text === '—') return;
+    const ok = await copyText(text);
+    if (!ok) { toast('复制失败，请手动选中路径复制', 'error'); return; }
+    const old = b.textContent;
+    b.textContent = '已复制';
+    setTimeout(() => { b.textContent = old; }, 1200);
+  }));
 
   api.onProgress((p) => updateProgress(p));
   api.onLog((entry) => pushLog(entry));
@@ -1037,6 +1162,7 @@ async function init() {
   try { state.logs = await api.logs(); } catch (e) { state.logs = []; }
   renderLogs();
   await refresh();
+  loadSpecimen();
   // poll status lightly so running state stays accurate
   setInterval(() => { if (!state.busy && document.visibilityState === 'visible') refresh(); }, 5000);
 }

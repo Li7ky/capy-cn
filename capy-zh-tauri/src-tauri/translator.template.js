@@ -212,7 +212,7 @@
     if (!/[A-Za-z]/.test(raw)) return;
     st.texts++;
     var p = node.parentNode;
-    if (!p || p.nodeType !== 1) return;
+    if (!p || (p.nodeType !== 1 && p.nodeType !== 11)) return;
     var isTitle = p.nodeName === 'TITLE';
     var out;
     if (isTitle) {
@@ -239,6 +239,7 @@
 
   function processAttrs(el) {
     if (!el || el.nodeType !== 1) return;
+    if (skipInfo(el) === 2) return;
     for (var i = 0; i < ATTRS.length; i++) {
       var a = ATTRS[i];
       var v = el.getAttribute ? el.getAttribute(a) : null;
