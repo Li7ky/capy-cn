@@ -72,7 +72,7 @@ node scripts/dict/check-dict.cjs --json          :: 机器可读输出
    - `scripts/dict/rules.json`：带占位符的动态规则，形如 `["^Took (\\d+) steps?$", "", "执行了 $1 步"]`；
    - `scripts/dict/mt-cache.json`：机翻缓存，**不直接改**（构建时会做术语纠偏）。
 2. **写词条**：键必须是 Capy 界面里的原文（大小写、标点、换行数都要一致），值不要带首尾空格，换行数与原文相同。
-   品牌名（Capy / Claude / GitHub / Slack / Modal / Qwen …）一律保留拉丁写法。
+   品牌名（Capy / GitHub / Slack / Modal / Figma …）一律保留拉丁写法。
 3. `npm run dict:build` —— 重新生成构建产物。
 4. `npm run dict:check` —— 体检必须 `PASS`；若报 `stale-build` 说明还没构建，报 `banned-term` / `brand-alias` 就顺手改掉。
 5. `npm test` —— 词典完整性测试会拿着真实词典逐条复核（违禁术语、品牌、空白、换行、重复键、覆盖率阈值）。
