@@ -21,7 +21,8 @@
 
 | 交付物 | 路径 |
 | --- | --- |
-| **免安装成品（直接运行）** | `capy-zh-tauri\src-tauri\target\release\capy-zh-tauri.exe`（约 5.4 MB，单文件） |
+| **免安装成品（直接下载）** | [Releases · v1.1.0](https://github.com/Li7ky/capy-zh-tauri/releases/latest) → `capy-zh-tauri-v1.1.0-win-x64.exe`（约 5.4 MB，单文件） |
+| 本地构建产物 | `capy-zh-tauri\src-tauri\target\release\capy-zh-tauri.exe` |
 | 源代码工程 | `capy-zh-tauri\`（Rust / Tauri 2 后端 + 原生 HTML/CSS/JS 界面 + 词典构建脚本） |
 | 界面截图 | `docs\screenshots\` |
 
