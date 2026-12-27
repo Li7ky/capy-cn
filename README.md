@@ -41,17 +41,15 @@ Capy 没有内置中文（只带 `en-US` 语言包，界面层无 i18n 框架）
 
 
 
-发版流程与变更记录见 [docs/RELEASE_NOTES.md](docs/RELEASE_NOTES.md)；贡献指南见 [CONTRIBUTING.md](CONTRIBUTING.md)。
+发版流程与变更记录见 [docs/RELEASE_NOTES.md](docs/RELEASE_NOTES.md)。
 
 ## 致谢
 
-本项目基于以下开源项目而来，感谢以下项目的参考与贡献（均为 MIT 协议）：
-
-- [zoey7637/capy-zh-cn](https://github.com/zoey7637/capy-zh-cn) —— 0.14.x 版本界面词条的主要来源；其中 1,781 条英文原文经逐条校验真实存在于 Capy 0.14.1 安装包后导入本词典，并按本项目术语规范归一
-- [ThanatosXingYu/capy-desktop-chinese](https://github.com/ThanatosXingYu/capy-desktop-chinese) —— 运行时跳过选择器（代码块 / 终端 / Markdown 内部 / 会话引用）与标题分段翻译思路
-- [wusudewu/capy-zh-patch](https://github.com/wusudewu/capy-zh-patch) —— 运行时工程结构与边界用例测试思路
-- [renp666/capy-zh](https://github.com/renp666/capy-zh) —— 翻译引擎设计参考（规则回退、富文本块、缺失串收集）
-- [ljm130906/capy-desktop-zh-cn](https://github.com/ljm130906/capy-desktop-zh-cn) —— 早期版本词表整理参考
+- [zoey7637/capy-zh-cn](https://github.com/zoey7637/capy-zh-cn)
+- [ThanatosXingYu/capy-desktop-chinese](https://github.com/ThanatosXingYu/capy-desktop-chinese)
+- [wusudewu/capy-zh-patch](https://github.com/wusudewu/capy-zh-patch)
+- [renp666/capy-zh](https://github.com/renp666/capy-zh)
+- [ljm130906/capy-desktop-zh-cn](https://github.com/ljm130906/capy-desktop-zh-cn)
 
 ## 已验证
 
