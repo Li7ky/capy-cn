@@ -12,12 +12,12 @@ Capy 没有内置中文（只带 `en-US` 语言包，界面层无 i18n 框架）
 
 | 交付物 | 说明 |
 | --- | --- |
-| **成品 exe** | [Releases · v1.2.0](https://github.com/Li7ky/capy-zh-tauri/releases/latest) → `capy-zh-tauri-v1.2.0-win-x64.exe`（约 6 MB，免安装单文件） |
-| 源码 | `capy-zh-tauri/`（Rust / Tauri 2 后端 + 原生 HTML/CSS/JS 前端 + 词典构建脚本） |
+| *** | [Releases · v1.2.0](https://github.com/Li7ky/capy-zh-tauri/releases/latest) → `capy-zh-tauri-v1.2.0-win-x64.exe`（约 6 MB，免安装单文件） |
 
-依赖系统自带 WebView2（Win10/11 默认已装），不需要 Node.js 或 Electron。
 
-**三步上手**：双击 exe → 自动检测 Capy 目录（默认 `%LOCALAPPDATA%\Programs\Capy`）→ 点「一键汉化」，工具自动关闭并重启 Capy，界面即变中文。
+
+
+**三步上手**：双击 exe → 自动检测 Capy 目录 → 点「一键汉化」，工具自动关闭并重启 Capy，界面即变中文。
 
 | 词典管理 | 设置 | 帮助 |
 | --- | --- | --- |
@@ -47,27 +47,12 @@ Capy 没有内置中文（只带 `en-US` 语言包，界面层无 i18n 框架）
 - **品牌名 / 聊天 / 代码为什么不翻？** 有意设计：用户内容与专有名词保持原样，防误伤。
 - **卸载？** 先点「还原原版」再删工具目录即可；不写注册表、不自启。
 
-## 二次开发
 
-```
-capy-zh-tauri/
-├─ src/               前端（原生 HTML/CSS/JS，无框架）：index.html / styles.css / app.js / bridge.js
-├─ scripts/dict/      词典源（manual-*.json 人工、mt-cache.json 机翻缓存、rules.json 动态规则）+ 构建/体检/审计脚本
-├─ tests/             词典完整性测试（node:test）
-└─ src-tauri/         Rust 后端：main.rs(命令) capy.rs(检测/备份/汉化/还原) dictionary.rs runtime.rs
-                      translator.template.js 注入运行时 · dict/zh-CN.json 构建产物
-```
-
-```powershell
-cd capy-zh-tauri\src-tauri; cargo build --release --offline   # 出 exe（约 2.5 分钟）
-cd capy-zh-tauri; npm run dict:build && npm run dict:check && npm test   # 词典重建 + 体检 + 测试
-```
 
 发版流程与变更记录见 [docs/RELEASE_NOTES.md](docs/RELEASE_NOTES.md)；贡献指南见 [CONTRIBUTING.md](CONTRIBUTING.md)。
 
 ## 已验证
 
-Release exe 实测：`cargo test` 13 项 + `node:test` 13 项全过；词典构建字节级可复现（MD5 `5119ba14…`）；在 Capy 0.13.2 实测汉化 / 还原闭环，备份 SHA-256 与官方原版一致。
 
 ---
 
