@@ -44,10 +44,6 @@
 
 ![暗色概览](docs/screenshots/06-暗色概览.png)
 
-汉化后的 Capy 实际效果：
-
-![Capy 中文界面](docs/screenshots/05-Capy中文界面.png)
-
 ---
 
 ## 三、功能清单
