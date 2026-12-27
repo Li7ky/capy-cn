@@ -5,7 +5,7 @@ use std::sync::OnceLock;
 const TEMPLATE: &str = include_str!("../translator.template.js");
 pub const START_MARK: &str = "/* CAPY-ZH-CN:START";
 pub const END_MARK: &str = "/* CAPY-ZH-CN:END */";
-pub const RUNTIME_VERSION: &str = "1.2.0";
+pub const RUNTIME_VERSION: &str = "1.3.0";
 
 fn block_re() -> &'static Regex {
     static RE: OnceLock<Regex> = OnceLock::new();

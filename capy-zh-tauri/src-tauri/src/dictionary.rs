@@ -427,9 +427,9 @@ mod tests {
     fn base_dictionary_loads() {
         let store = temp_store("base");
         let meta = store.meta();
-        assert_eq!(meta["entries"], 9194);
+        assert_eq!(meta["entries"], 10994);
         assert_eq!(meta["rules"], 297);
-        assert_eq!(meta["manualEntries"], 4563);
+        assert_eq!(meta["manualEntries"], 4600);
         assert_eq!(meta["exploreEntries"], 6);
         assert_eq!(store.base.explore.get("Box").map(|s| s.as_str()), Some("Box"));
         assert_eq!(store.base.explore.get("Port").map(|s| s.as_str()), Some("Port"));
@@ -510,7 +510,7 @@ mod tests {
         let store = temp_store("legacy");
         assert_eq!(
             store.legacy_hash(),
-            "29bf49f08609fae9e353d1e5c034e841dd9061bbfa1dc811c4b75389e77e8e3b"
+            "a6c417b73a476af95b9cddda07b31cf5b0c892d1086f9bf409287ef27781f070"
         );
     }
 }

@@ -6,7 +6,8 @@
 
 ## 为什么需要它
 
-Capy 没有内置中文（只带 `en-US` 语言包，界面层无 i18n 框架）；GitHub 上仅有的两个社区汉化项目分别只适配 0.10.0 / 0.12.0 且都是命令行脚本，没有适配 0.13.2 的图形化成品。因此本仓库直接交付成品软件。
+Capy 没有内置中文（只带 `en-US` 语言包，界面层无 i18n 框架）；GitHub 上仅有的两个社区汉化项目分别只适配 0.10.0 / 0.12.0 且都是命令行脚本，没有适配新版本的图形化成品。因此本仓库直接交付成品软件。
+
 
 
 
@@ -21,7 +22,7 @@ Capy 没有内置中文（只带 `en-US` 语言包，界面层无 i18n 框架）
 ## 功能
 
 - **概览**：Capy 版本 / 运行状态 / 汉化状态实时检测（含「Capy 更新后需重新应用」自愈提示）；一键汉化 / 重新应用 / 还原原版 / 启停 Capy；进度条 + 操作日志。
-- **词典管理**：内置 **9194 条词条 + 297 条动态匹配规则**
+- **词典管理**：内置 **10,994 条词条 + 297 条动态匹配规则**
 - **设置**：安装目录自动检测或手动指定；三个自动化开关；亮 / 暗 / 跟随系统主题；日志导出。
 
 
@@ -41,6 +42,16 @@ Capy 没有内置中文（只带 `en-US` 语言包，界面层无 i18n 框架）
 
 
 发版流程与变更记录见 [docs/RELEASE_NOTES.md](docs/RELEASE_NOTES.md)；贡献指南见 [CONTRIBUTING.md](CONTRIBUTING.md)。
+
+## 致谢
+
+本项目站在开源社区的肩膀上，特别感谢以下项目的参考与词条贡献（均为 MIT 协议）：
+
+- [zoey7637/capy-zh-cn](https://github.com/zoey7637/capy-zh-cn) —— 0.14.x 版本界面词条的主要来源；其中 1,781 条英文原文经逐条校验真实存在于 Capy 0.14.1 安装包后导入本词典，并按本项目术语规范归一
+- [ThanatosXingYu/capy-desktop-chinese](https://github.com/ThanatosXingYu/capy-desktop-chinese) —— 运行时跳过选择器（代码块 / 终端 / Markdown 内部 / 会话引用）与标题分段翻译思路
+- [wusudewu/capy-zh-patch](https://github.com/wusudewu/capy-zh-patch) —— 运行时工程结构与边界用例测试思路
+- [renp666/capy-zh](https://github.com/renp666/capy-zh) —— 翻译引擎设计参考（规则回退、富文本块、缺失串收集）
+- [ljm130906/capy-desktop-zh-cn](https://github.com/ljm130906/capy-desktop-zh-cn) —— 早期版本词表整理参考
 
 ## 已验证
 

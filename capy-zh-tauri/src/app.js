@@ -305,7 +305,7 @@ function renderSettings() {
   $('#capyDirText').textContent = c.dir || '—';
   $('#capyDirText').title = c.dir || '';
   $('#dictVersionText').textContent = `v${d.version}，${Number(d.entries).toLocaleString('zh-CN')} 条词条，${Number(d.rules).toLocaleString('zh-CN')} 条规则`;
-  const toolVer = (s.tool && s.tool.version) || '1.2.0';
+  const toolVer = (s.tool && s.tool.version) || '1.3.0';
   if ($('#toolVersionText')) $('#toolVersionText').textContent = toolVer;
   if ($('#helpToolVersion')) $('#helpToolVersion').textContent = `Capy 汉化工具 ${toolVer}`;
   if ($('#logDirText')) {

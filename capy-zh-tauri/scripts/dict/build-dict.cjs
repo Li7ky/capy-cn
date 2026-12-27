@@ -129,7 +129,7 @@ const manualKeys = Object.keys(manual).filter((k) => sorted[k] === manual[k]);
 
 const meta = {
   name: 'Capy 简体中文词典',
-  version: '1.0.0',
+  version: '1.1.0',
   sourceDigest: digest,
   entries: Object.keys(sorted).length,
   rules: rules.length,

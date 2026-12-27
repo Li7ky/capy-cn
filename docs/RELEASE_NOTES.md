@@ -13,7 +13,33 @@
 - [ ] 提交代码并打 tag：`git tag vX.Y.Z`
 - [ ] GitHub Release 上传 `capy-zh-tauri-vX.Y.Z-win-x64.exe`，正文粘贴下方对应版本段落
 
-## v1.2.0（当前）
+## v1.3.0（当前）
+
+**适配 Capy 0.14.1（Windows x64）· 词典 10,994 条 · 运行时 v1.3.0**
+
+### 新增
+
+- **词典扩充至 10,994 条**（+1,800）：覆盖 Capy 0.14.1 新增界面文案——代码评审严重度与 GitHub 评论设置、工作区迁移、VM 管理、API 副本读取、计费与 SSO 等页面；其中 1,781 条参考开源项目 [zoey7637/capy-zh-cn](https://github.com/zoey7637/capy-zh-cn)（MIT）并经本项目词典管线逐条校验「英文原文真实存在于 0.14.1 安装包」后导入，术语已按本项目规范归一（线程→会话、积分→点数等）
+- **标题分段翻译**：`document.title` 按 `| – — ·` 分隔符拆段逐段翻译，不再只认 ` | Capy` 后缀
+- **标点 / 括号回退**：词典收「Save changes」而界面是「Save changes?」时自动补中文问号（`...` → `……`）；`(optional)` 这类括号注释命中词典时译作「（可选）」
+- **新属性覆盖**：`aria-placeholder`、`data-tooltip`、`data-title`
+- **按钮 value 翻译**：`<input type="submit|button|reset">` 的 `value` 文案；普通文本输入框不受影响
+
+### 改进
+
+- **跳过选择器扩充**（参考 [ThanatosXingYu/capy-desktop-chinese](https://github.com/ThanatosXingYu/capy-desktop-chinese)，MIT）：代码块 / 终端（`.wterm`、`[data-terminal]`、`.shiki`、`.katex`、`.mermaid`）、Markdown 内部节点（`[data-md-*]`、`[data-markdown-*]`）、会话引用与气泡正文（`[data-bubble-body]`、`[data-quote-source]`、`[data-slot="reply-quote|ask-context|drive-references"]`）一律不翻，减少误伤用户内容
+- 词典版本 1.0.0 → 1.1.0
+
+### 说明
+
+- Capy 0.14.1 安装包逐文件比对：UI 字符串集与 0.14.0 一致，新版文案已全部入库；0.14.0 同样适用
+- 仍是免安装单文件 exe，依赖系统自带 WebView2 运行时
+- 未做代码签名，SmartScreen 提示「未知发布者」属预期：更多信息 → 仍要运行
+- Capy 自动更新后界面脚本被覆盖，打开本工具点「重新应用」即可恢复汉化
+
+---
+
+## v1.2.0
 
 **适配 Capy 0.13.2（Windows x64）· Tauri 2 / WebView2 单文件版**
 

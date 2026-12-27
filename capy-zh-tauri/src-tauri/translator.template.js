@@ -1,10 +1,10 @@
-/* CAPY-ZH-CN:START | runtime v1.2.0 — injected by Capy汉化工具. Do not edit inside this block. */
-/* CAPY-ZH-CN runtime v1.2.0 — translates Capy desktop UI text in the renderer DOM without touching application logic. */
+/* CAPY-ZH-CN:START | runtime v1.3.0 — injected by Capy汉化工具. Do not edit inside this block. */
+/* CAPY-ZH-CN runtime v1.3.0 — translates Capy desktop UI text in the renderer DOM without touching application logic. */
 (function () {
   'use strict';
   if (window.__capyZh) return;
 
-  var RUNTIME_VERSION = '1.2.0';
+  var RUNTIME_VERSION = '1.3.0';
   var META = /*__META__*/{};
   var DICT = /*__DICT__*/{};
   var EXPLORE = /*__EXPLORE__*/{};
@@ -61,9 +61,16 @@
   };
   var MD_SELECTOR = '[data-markdown-block],[data-markdown-plain],[data-markdown-inline-code],[data-markdown-heading]';
   var HARD_SELECTOR = '.cm-editor,.cm-content,.monaco-editor,.xterm,.ProseMirror,.CodeMirror,.notranslate,' +
+    '.wterm,.shiki,.katex,.mermaid,[data-terminal],[data-code-block],[data-markdown-editor],' +
+    '[data-md-line],[data-md-table],[data-md-split-row],[data-md-split-cell],[data-markdown-heading-anchor],' +
+    '[data-markdown-disclosure-body],[data-markdown-gallery],' +
+    '[data-slot="code-block"],[data-slot="terminal"],[data-slot="markdown-code"],[data-slot="markdown-code-body"],' +
+    '[data-slot="reply-quote"],[data-slot="ask-context"],[data-slot="drive-references"],' +
+    '[data-bubble-body],[data-quote-source],' +
     '[contenteditable="true"],[contenteditable=""],[contenteditable="plaintext-only"],[data-capy-zh-skip]';
 
-  var ATTRS = ['placeholder', 'aria-label', 'title', 'alt', 'data-placeholder', 'aria-description', 'aria-valuetext'];
+  var ATTRS = ['placeholder', 'aria-label', 'title', 'alt', 'data-placeholder', 'aria-description', 'aria-valuetext',
+    'aria-placeholder', 'data-tooltip', 'data-title'];
   var STRUCT_ATTRS = ['class', 'contenteditable', 'translate', 'data-capy-zh-skip',
     'data-markdown-block', 'data-markdown-plain', 'data-markdown-inline-code', 'data-markdown-heading'];
   var ATTR_SET = {}, STRUCT_SET = {};
@@ -144,7 +151,41 @@
         re.lastIndex = 0;
       }
     }
+    // 末尾标点回退：词典收「Save changes」而界面是「Save changes?」时，补一个中文问号。
+    // 只在主体命中词典且译文含中文时生效；连续句号归一为省略号。
+    var pm = /^([\s\S]{2,200}?)([?？!！,，;；:：.。]+)$/.exec(core);
+    if (pm) {
+      var punct = pm[2];
+      var baseHit = lookupCtx(pm[1]);
+      if (typeof baseHit === 'string' && /[\u4e00-\u9fff]/.test(baseHit)) {
+        var mapped;
+        if (/^[.…]+$/.test(punct)) mapped = '……';
+        else {
+          mapped = '';
+          for (var pi = 0; pi < punct.length; pi++) mapped += PUNCT_MAP[punct[pi]] || punct[pi];
+        }
+        return cachePut(key, baseHit + mapped, m);
+      }
+    }
+    // 括号回退：「(optional)」-> 词典有「optional」时译作「（可选）」。
+    var qm = /^\(([^()]{2,60})\)$/.exec(core);
+    if (qm) {
+      var qHit = lookupCtx(qm[1]);
+      if (typeof qHit === 'string' && /[\u4e00-\u9fff]/.test(qHit)) {
+        return cachePut(key, '（' + qHit + '）', m);
+      }
+    }
     return cachePut(key, null, m);
+  }
+
+  var PUNCT_MAP = { '?': '？', '!': '！', ',': '，', ';': '；', ':': '：', '.': '。' };
+
+  // 与 tr() 相同的「探索上下文优先、词典兜底」查询，用于回退路径。
+  function lookupCtx(core) {
+    var hit;
+    if (inExplore()) hit = lookup(EXPLORE, EXPLORE_LOW, core);
+    if (hit === undefined) hit = lookup(DICT, LOW, core);
+    return hit;
   }
 
   function cacheGet(key) {
@@ -159,14 +200,20 @@
     return value === null ? null : m[1] + value + m[3];
   }
 
+  // 标题按分隔符（| – — ·）拆段翻译：「New thread | Capy」→「新建会话 | Capy」，
+  // 也兼容分隔符在前或多段的情况；某段没命中就保留英文原文。
   function trTitle(raw) {
-    var mt = /^(.*?)( \| Capy)$/.exec(raw);
-    if (mt) {
-      var base = tr(mt[1]);
-      if (base !== null) return base + mt[2];
-      return null;
+    var parts = raw.split(/(\s+[|–—·•]\s+)/);
+    if (parts.length < 3) return tr(raw);
+    var changed = false;
+    var out = '';
+    for (var i = 0; i < parts.length; i++) {
+      if (i % 2 === 1) { out += parts[i]; continue; }
+      var hit = tr(parts[i]);
+      if (hit !== null) { out += hit; changed = true; }
+      else out += parts[i];
     }
-    return tr(raw);
+    return changed ? out : null;
   }
 
   // Skip verdicts: 0 = translate, 1 = text skipped (markdown containers), 2 = hard skip (no text, no attributes).
@@ -281,7 +328,8 @@
       var v = el.getAttribute ? el.getAttribute(a) : null;
       if (!v || v.length < 2 || v.length > MAX_TEXT) continue;
       if (!/[A-Za-z]/.test(v)) continue;
-      var exactOnly = (a === 'title' || a === 'alt' || a === 'aria-valuetext');
+      var exactOnly = (a === 'title' || a === 'alt' || a === 'aria-valuetext' ||
+        a === 'aria-placeholder' || a === 'data-tooltip' || a === 'data-title');
       var out = tr(v, exactOnly);
       if (out !== null && out !== v) {
         st.attrs++;
@@ -292,6 +340,24 @@
         hits++;
       } else if (out === null && a === 'placeholder') {
         noteMiss(v.trim());
+      }
+    }
+    // <input type="submit|button|reset"> 的 value 是按钮文案；普通文本框的 value 是用户输入，绝不碰。
+    if (el.tagName === 'INPUT') {
+      var itype = (el.getAttribute('type') || 'text').toLowerCase();
+      if (itype === 'submit' || itype === 'button' || itype === 'reset') {
+        var iv = el.getAttribute('value');
+        if (iv && iv.length >= 2 && iv.length <= MAX_TEXT && /[A-Za-z]/.test(iv)) {
+          var iOut = tr(iv, true);
+          if (iOut !== null && iOut !== iv) {
+            st.attrs++;
+            var iwrote = lastAttrWrite.get(el);
+            if (!iwrote) { iwrote = {}; lastAttrWrite.set(el, iwrote); }
+            iwrote.value = iOut;
+            el.setAttribute('value', iOut);
+            hits++;
+          }
+        }
       }
     }
   }
