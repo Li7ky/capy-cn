@@ -50,6 +50,5 @@ Capy 没有内置中文（只带 `en-US` 语言包，界面层无 i18n 框架）
 - [renp666/capy-zh](https://github.com/renp666/capy-zh)
 - [ljm130906/capy-desktop-zh-cn](https://github.com/ljm130906/capy-desktop-zh-cn)
 
-## 已验证
 
 
