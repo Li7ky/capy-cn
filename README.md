@@ -42,7 +42,7 @@ Capy 没有内置中文（只带 `en-US` 语言包，界面层无 i18n 框架）
 
 发版流程与变更记录见 [docs/RELEASE_NOTES.md](docs/RELEASE_NOTES.md)。
 
-## 致谢
+## 感谢以下开源项目参考和贡献
 
 - [zoey7637/capy-zh-cn](https://github.com/zoey7637/capy-zh-cn)
 - [ThanatosXingYu/capy-desktop-chinese](https://github.com/ThanatosXingYu/capy-desktop-chinese)
