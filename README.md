@@ -15,8 +15,6 @@ Capy 没有内置中文（只带 `en-US` 语言包，界面层无 i18n 框架）
 | *** | [Releases · v1.2.0](https://github.com/Li7ky/capy-zh-tauri/releases/latest) → `capy-zh-tauri-v1.2.0-win-x64.exe`（约 6 MB，免安装单文件） |
 
 
-
-
 **三步上手**：双击 exe → 自动检测 Capy 目录 → 点「一键汉化」，工具自动关闭并重启 Capy，界面即变中文。
 
 | 词典管理 | 设置 | 帮助 |
