@@ -1,8 +1,8 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "Capy汉化工具",
-  "version": "1.3.0",
-  "identifier": "capy-zh-studio",
+  "productName": "译屿",
+  "version": "2.0.0",
+  "identifier": "yiyu-studio",
   "build": {
     "frontendDist": "../src"
   },
@@ -11,7 +11,7 @@
     "windows": [
       {
         "label": "main",
-        "title": "Capy汉化工具",
+        "title": "译屿",
         "width": 1180,
         "height": 780,
         "minWidth": 1000,

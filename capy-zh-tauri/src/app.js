@@ -305,9 +305,9 @@ function renderSettings() {
   $('#capyDirText').textContent = c.dir || '—';
   $('#capyDirText').title = c.dir || '';
   $('#dictVersionText').textContent = `v${d.version}，${Number(d.entries).toLocaleString('zh-CN')} 条词条，${Number(d.rules).toLocaleString('zh-CN')} 条规则`;
-  const toolVer = (s.tool && s.tool.version) || '1.3.0';
+  const toolVer = (s.tool && s.tool.version) || '2.0.0';
   if ($('#toolVersionText')) $('#toolVersionText').textContent = toolVer;
-  if ($('#helpToolVersion')) $('#helpToolVersion').textContent = `Capy 汉化工具 ${toolVer}`;
+  if ($('#helpToolVersion')) $('#helpToolVersion').textContent = `译屿 ${toolVer}`;
   if ($('#logDirText')) {
     const logPath = s.tool.dataDir + '\\logs\\app.log';
     $('#logDirText').textContent = logPath;
@@ -867,7 +867,7 @@ function buildDictExport(format) {
   const dict = {};
   for (const r of rows) dict[r.en] = r.zh;
   return JSON.stringify({
-    name: 'Capy 简体中文词典',
+    name: '译屿 · Capy 简体中文词典',
     version: (state.status && state.status.dict && state.status.dict.version) || '1.0.0',
     exportedAt: new Date().toISOString(),
     entries: rows.length,
@@ -904,7 +904,7 @@ async function runExport() {
   setBusy(true);
   try {
     const text = buildDictExport(format);
-    const res = await api.saveFile({ defaultName: `capy-zh-dict-${today()}.${format}`, format, text });
+    const res = await api.saveFile({ defaultName: `yiyu-dict-${today()}.${format}`, format, text });
     if (res && res.canceled) return;
     closeOverlay('#exportBackdrop');
     toast(`已导出 ${state.export.all.total.toLocaleString('zh-CN')} 条词条 → ${res.path}`, 'success');

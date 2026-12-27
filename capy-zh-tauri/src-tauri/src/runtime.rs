@@ -3,22 +3,31 @@ use serde_json::Value;
 use std::sync::OnceLock;
 
 const TEMPLATE: &str = include_str!("../translator.template.js");
-pub const START_MARK: &str = "/* CAPY-ZH-CN:START";
-pub const END_MARK: &str = "/* CAPY-ZH-CN:END */";
-pub const RUNTIME_VERSION: &str = "1.3.0";
+pub const START_MARK: &str = "/* YIYU-ZH:START";
+pub const END_MARK: &str = "/* YIYU-ZH:END */";
+/// 旧版「Capy汉化工具」注入的标记：检测 / 还原 / 元数据解析必须继续认它，
+/// 否则老用户升级后状态会误判、还原会留残块。
+pub const LEGACY_START_MARK: &str = "/* CAPY-ZH-CN:START";
+pub const LEGACY_END_MARK: &str = "/* CAPY-ZH-CN:END */";
+pub const RUNTIME_VERSION: &str = "2.0.0";
 
 fn block_re() -> &'static Regex {
     static RE: OnceLock<Regex> = OnceLock::new();
     // 贪婪匹配到最后一个 END 标记：注入块总在文件末尾，词条内容里出现
-    // 伪造的 END 字面量时不会把运行时截断在中间。
+    // 伪造的 END 字面量时不会把运行时截断在中间。新旧两种品牌标记都认。
     RE.get_or_init(|| {
-        Regex::new(r"(?:\r?\n)?/\* CAPY-ZH-CN:START[\s\S]*/\* CAPY-ZH-CN:END \*/\r?\n?").unwrap()
+        Regex::new(
+            r"(?:\r?\n)?/\* (?:YIYU-ZH|CAPY-ZH-CN):START[\s\S]*/\* (?:YIYU-ZH|CAPY-ZH-CN):END \*/\r?\n?",
+        )
+        .unwrap()
     })
 }
 
 fn version_re() -> &'static Regex {
     static RE: OnceLock<Regex> = OnceLock::new();
-    RE.get_or_init(|| Regex::new(r"/\* CAPY-ZH-CN:START \| runtime v([\w.\-]+)").unwrap())
+    RE.get_or_init(|| {
+        Regex::new(r"/\* (?:YIYU-ZH|CAPY-ZH-CN):START \| runtime v([\w.\-]+)").unwrap()
+    })
 }
 
 fn entries_re() -> &'static Regex {
@@ -68,7 +77,9 @@ fn contains_script_close(s: &str) -> bool {
 }
 
 pub fn has_injection(content: &str) -> bool {
-    content.contains(START_MARK) && content.contains(END_MARK)
+    let has_start = content.contains(START_MARK) || content.contains(LEGACY_START_MARK);
+    let has_end = content.contains(END_MARK) || content.contains(LEGACY_END_MARK);
+    has_start && has_end
 }
 
 pub fn strip_injection(content: &str) -> String {
@@ -79,11 +90,17 @@ pub fn strip_injection(content: &str) -> String {
 
 pub fn parse_injected_meta(content: &str) -> Option<serde_json::Value> {
     // 只在注入块内部解析：原版 bundle 里可能出现 "entries":<数字> 字面量，
-    // 全文搜索会抓到块外的错误匹配。
-    let start = content.find(START_MARK)?;
+    // 全文搜索会抓到块外的错误匹配。新旧两种品牌标记都认。
+    let start = [START_MARK, LEGACY_START_MARK]
+        .iter()
+        .filter_map(|m| content.find(m))
+        .min()?;
     let tail = &content[start..];
-    let end = tail.find(END_MARK)? + END_MARK.len();
-    let block = &tail[..end];
+    let end_pos = [END_MARK, LEGACY_END_MARK]
+        .iter()
+        .filter_map(|m| tail.find(m).map(|i| i + m.len()))
+        .min()?;
+    let block = &tail[..end_pos];
     let m = version_re().captures(block)?;
     let runtime_version = m.get(1)?.as_str().to_string();
     let entries = entries_re()
@@ -137,6 +154,22 @@ mod tests {
         let meta = parse_injected_meta(&patched).unwrap();
         assert_eq!(meta["runtimeVersion"], RUNTIME_VERSION);
         assert_eq!(meta["entries"], 1);
+    }
+
+    #[test]
+    fn legacy_capy_zh_cn_block_is_detected_stripped_and_parsed() {
+        // v1.x「Capy汉化工具」注入的旧标记块：检测、剥离、元数据解析都必须兼容，
+        // 否则老用户升级 v2 后状态误判、还原留残块。
+        let legacy_runtime = sample_runtime()
+            .replace("YIYU-ZH", "CAPY-ZH-CN")
+            .replace("runtime v2.0.0", "runtime v1.3.0");
+        let patched = format!("orig\n\n{}\n", legacy_runtime);
+        assert!(has_injection(&patched));
+        let meta = parse_injected_meta(&patched).unwrap();
+        assert_eq!(meta["runtimeVersion"], "1.3.0");
+        assert_eq!(meta["entries"], 1);
+        assert_eq!(strip_injection(&patched), "orig\n");
+        assert!(!has_injection(&strip_injection(&patched)));
     }
 
     #[test]
