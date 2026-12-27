@@ -11,9 +11,32 @@
 - [ ] 测试全绿：`npm test`（node:test）+ `cargo test --offline`（src-tauri 目录）
 - [ ] 重编成品：`cd src-tauri && cargo build --release --offline`，确认 exe 内版本号为新版本
 - [ ] 提交代码并打 tag：`git tag vX.Y.Z`
-- [ ] GitHub Release 上传 `capy-zh-tauri-vX.Y.Z-win-x64.exe`，正文粘贴下方对应版本段落
+- [ ] GitHub Release 上传 `yiyu-vX.Y.Z-win-x64.exe`，正文粘贴下方对应版本段落
 
-## v1.3.0（当前）
+## v2.0.0（当前）
+
+**品牌更名「Capy汉化工具」→「译屿」· 适配 Capy 0.14.1 · 词典 10,994 条 · 运行时 v2.0.0**
+
+### 破坏性变更
+
+- **软件更名**：窗口标题、exe（`yiyu.exe`）、数据目录（`%APPDATA%\译屿`）、npm/cargo 包名、tauri identifier 全部更换；GitHub 仓库同步更名 `capy-yiyu`
+- **注入标记更换**：`CAPY-ZH-CN:START/END` → `YIYU-ZH:START/END`；运行时全局 `__capyZh` → `__yiyuZh`（保留 `__capyZh` 兼容别名）
+- **数据目录迁移**：首次启动自动把旧目录 `Capy汉化工具` 的设置 / 状态 / 词条覆盖 / 备份 / 日志迁到 `译屿`，用户无感
+
+### 兼容保证
+
+- 旧版注入块（`CAPY-ZH-CN` 标记）仍被识别为「已汉化」、可正常还原、元数据可解析
+- v1.x 崩溃残留的 `.capyzh.tmp` / `.capyzh.bak` 临时文件仍会被清理 / 恢复
+- 自定义词条、设置、备份全部随迁移保留
+
+### 说明
+
+- 建议老用户直接覆盖安装 `yiyu.exe`：打开后点「重新应用」即可换用新标记的运行时
+- Capy 自动更新后界面脚本被覆盖，打开本工具点「重新应用」即可恢复汉化
+
+---
+
+## v1.3.0
 
 **适配 Capy 0.14.1（Windows x64）· 词典 10,994 条 · 运行时 v1.3.0**
 
