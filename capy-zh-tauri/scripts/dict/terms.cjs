@@ -18,7 +18,8 @@ const BRANDS = [
   'Ollama', 'OpenRouter', 'OpenCode', 'Neon', 'Supabase', 'Stripe', 'Zoom', 'Particle', 'Revyl', 'Baseten',
   'Hunyuan', 'LongCat', 'VS Code', 'Modal', 'NVIDIA', 'Apple', 'Windows', 'macOS', 'Linux', 'Android', 'iOS',
   'Node.js', 'Next.js', 'Vue.js', 'Nuxt.js', 'Tembo', 'Postgres', 'Redis', 'Prisma', 'Drizzle', 'Vite',
-  'Turborepo', 'FUSE', 'Vault', 'Fly', 'Railway', 'Grafana', 'Sentry', 'Datadog', 'Resend', 'Twilio', 'Stripe'
+  'Turborepo', 'FUSE', 'Vault', 'Fly', 'Railway', 'Grafana', 'Sentry', 'Datadog', 'Resend', 'Twilio', 'Stripe',
+  'DeepWiki'
 ];
 
 // 概念术语：唯一正确说法

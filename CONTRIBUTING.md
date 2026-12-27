@@ -57,7 +57,7 @@ node scripts/dict/check-dict.cjs --json          :: 机器可读输出
 
 体检规则（错误码）包括：`banned-term`（线程/积分/船长等违禁术语）、`brand-alias` / `brand-latin`（品牌被译成中文）、
 `empty-key`、`key-whitespace`、`empty-value`、`value-whitespace`、`value-cr`、`value-newline`、
-`duplicate-key`、`stale-build`（人工源改了但没重新构建）、`rule-pattern` / `rule-replacement`（正则无法编译或替换串为空）。
+`duplicate-key`、`stale-build`（人工源改了但没重新构建）、`stale-explore`（`explore` 段与 `explore-overrides.json` 不同步）、`rule-pattern` / `rule-replacement`（正则无法编译或替换串为空）。
 
 ---
 
@@ -66,9 +66,11 @@ node scripts/dict/check-dict.cjs --json          :: 机器可读输出
 **永远不要直接手改 `src-tauri/dict/zh-CN.json`** —— 它是构建产物，下一次 `dict:build` 会被覆盖。
 
 1. **选对文件**
-   - `scripts/dict/manual-core.json`：界面主干术语，人工精校，优先级最高；
+   - `scripts/dict/manual-core.json`：界面主干术语，人工精校；
    - `scripts/dict/manual-extra.json`：补充条目；
    - `scripts/dict/manual-fixes.json`：覆盖机翻错误用；
+   - `scripts/dict/explore-zh.json`：探索（Explore）目录全量汉化（卡片名称/描述、技能短描述、starter、自动化、前置条件、安装表单、主题描述、探索页与插件详情/添加页 UI），优先级最高；
+   - `scripts/dict/explore-overrides.json`：探索页上下文词条，不进主词典，构建时写入 `zh-CN.json` 的 `explore` 段，运行时只在 `/explore` 路由下优先命中（如 `Box` / `Port` 品牌名、分页 `Previous` / `Next`、`Runs`、`Live`）；
    - `scripts/dict/rules.json`：带占位符的动态规则，形如 `["^Took (\\d+) steps?$", "", "执行了 $1 步"]`；
    - `scripts/dict/mt-cache.json`：机翻缓存，**不直接改**（构建时会做术语纠偏）。
 2. **写词条**：键必须是 Capy 界面里的原文（大小写、标点、换行数都要一致），值不要带首尾空格，换行数与原文相同。

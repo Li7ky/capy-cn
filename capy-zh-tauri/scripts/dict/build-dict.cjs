@@ -3,8 +3,10 @@
 //   node build-dict.cjs                  # 构建（可复现：同样的源一定产出同样的文件）
 //   node build-dict.cjs --report out.json # 额外落一份噪声/归一明细，供审计与下一轮补词用
 //
-// 优先级：auto(机翻) < manual-core < manual-extra < manual-fixes。
+// 优先级：auto(机翻) < manual-core < manual-extra < manual-fixes < explore-zh。
 // 人工词条永远原样保留（不套术语归一、不被噪声过滤删除），构建只负责质检机翻。
+// explore-overrides.json 不进主词典，单独写入 explore 段：运行时在探索页优先查它，
+// 用来解决 Box / Port / Previous / Next 这类与全局词义冲突的上下文词条。
 const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
@@ -20,11 +22,20 @@ const sources = {
   'manual-core.json': readJson('manual-core.json'),
   'manual-extra.json': readJson('manual-extra.json'),
   'manual-fixes.json': readJson('manual-fixes.json'),
+  'explore-zh.json': readJson('explore-zh.json'),
+  'explore-overrides.json': readJson('explore-overrides.json'),
   'rules.json': readJson('rules.json')
 };
 const mt = fs.existsSync(path.join(dictDir, 'mt-cache.json')) ? readJson('mt-cache.json') : {};
 
-const manual = Object.assign({}, sources['manual-core.json'], sources['manual-extra.json'], sources['manual-fixes.json']);
+const manual = Object.assign(
+  {},
+  sources['manual-core.json'],
+  sources['manual-extra.json'],
+  sources['manual-fixes.json'],
+  sources['explore-zh.json']
+);
+const explore = sources['explore-overrides.json'];
 const rules = sources['rules.json'];
 
 // 白名单：命中噪声规则但确定要保留的键（技术名词、占位说明等）。
@@ -124,14 +135,15 @@ const meta = {
   rules: rules.length,
   manualEntries: Object.keys(manual).length,
   machineEntries: Object.keys(auto).filter((k) => manual[k] === undefined).length,
+  exploreEntries: Object.keys(explore).length,
   manualKeys
 };
 fs.mkdirSync(path.dirname(outFile), { recursive: true });
-fs.writeFileSync(outFile, JSON.stringify({ meta, rules, dict: sorted }, null, 0));
+fs.writeFileSync(outFile, JSON.stringify({ meta, rules, explore, dict: sorted }, null, 0));
 
 const dropped = Object.values(reasons).reduce((a, b) => a + b, 0);
 console.log('built', path.relative(process.cwd(), outFile));
-console.log(`entries: ${meta.entries} | manual: ${meta.manualEntries} | machine: ${meta.machineEntries} | rules: ${rules.length}`);
+console.log(`entries: ${meta.entries} | manual: ${meta.manualEntries} | machine: ${meta.machineEntries} | rules: ${rules.length} | explore: ${meta.exploreEntries}`);
 console.log(`mt: kept ${Object.keys(auto).length} / normalized ${normalized} / model-names ${modelsKept} / dropped ${dropped}`);
 if (dropped) {
   const top = Object.entries(reasons).sort((a, b) => b[1] - a[1]).map(([r, n]) => `${r}=${n}`).join(' ');

@@ -5,7 +5,7 @@ use std::sync::OnceLock;
 const TEMPLATE: &str = include_str!("../translator.template.js");
 pub const START_MARK: &str = "/* CAPY-ZH-CN:START";
 pub const END_MARK: &str = "/* CAPY-ZH-CN:END */";
-pub const RUNTIME_VERSION: &str = "1.1.0";
+pub const RUNTIME_VERSION: &str = "1.2.0";
 
 fn block_re() -> &'static Regex {
     static RE: OnceLock<Regex> = OnceLock::new();
@@ -30,12 +30,13 @@ fn template_version(source: &str) -> Option<String> {
     version_re().captures(source).map(|c| c[1].to_string())
 }
 
-/// 把词条/规则/元数据嵌进模板。< 统一转义为 <，避免注入块被 </script 截断；
+/// 把词条/规则/元数据/探索上下文词条嵌进模板。< 统一转义为 <，避免注入块被 </script 截断；
 /// 生成代码是 JS 字符串字面量，运行时值不变。
 pub fn build_runtime_source(
     dict: &Value,
     rules: &Value,
     meta: &Value,
+    explore: &Value,
 ) -> Result<String, String> {
     let found = template_version(TEMPLATE);
     if found.as_deref() != Some(RUNTIME_VERSION) {
@@ -54,6 +55,7 @@ pub fn build_runtime_source(
     let out = TEMPLATE
         .replacen("/*__META__*/{}", &embed(meta), 1)
         .replacen("/*__DICT__*/{}", &embed(dict), 1)
+        .replacen("/*__EXPLORE__*/{}", &embed(explore), 1)
         .replacen("/*__RULES__*/[]", &embed(rules), 1);
     if contains_script_close(&out) {
         return Err("生成的中文运行时包含 </script，已中止以保护 Capy 界面脚本".to_string());
@@ -104,6 +106,7 @@ mod tests {
             &json!({"New thread": "新建会话"}),
             &json!([]),
             &json!({"version": RUNTIME_VERSION, "entries": 1, "rules": 0}),
+            &json!({"Box": "Box"}),
         )
         .unwrap()
     }
@@ -114,6 +117,7 @@ mod tests {
         assert!(src.contains(START_MARK));
         assert!(src.contains(END_MARK));
         assert!(src.contains("新建会话"));
+        assert!(src.contains("\"Box\":\"Box\""));
         assert!(!src.to_lowercase().contains("</script"));
     }
 
@@ -141,6 +145,7 @@ mod tests {
             &json!({"x": "/* CAPY-ZH-CN:END */"}),
             &json!([]),
             &json!({"version": RUNTIME_VERSION, "entries": 1}),
+            &json!({}),
         )
         .unwrap();
         let patched = format!("orig\n\n{}\n", runtime);

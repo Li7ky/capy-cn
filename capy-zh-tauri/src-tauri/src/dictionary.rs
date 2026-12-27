@@ -24,6 +24,7 @@ pub struct BaseDict {
     pub meta: DictMeta,
     pub rules: Vec<Value>,
     pub dict: HashMap<String, String>,
+    pub explore: HashMap<String, String>,
 }
 
 #[derive(Debug)]
@@ -49,6 +50,13 @@ fn load_base() -> BaseDict {
         for (k, v) in dict {
             if let Some(s) = v.as_str() {
                 base.dict.insert(k.clone(), s.to_string());
+            }
+        }
+    }
+    if let Some(explore) = parsed.get("explore").and_then(|d| d.as_object()) {
+        for (k, v) in explore {
+            if let Some(s) = v.as_str() {
+                base.explore.insert(k.clone(), s.to_string());
             }
         }
     }
@@ -158,21 +166,7 @@ impl DictionaryStore {
 
     /// 规范化序列化（键排序），hash 只在本工具内比较，保证稳定即可。
     fn canonical_dict_json(&self) -> String {
-        let eff = self.effective_dictionary();
-        let mut keys: Vec<_> = eff.keys().collect();
-        keys.sort();
-        let mut s = String::with_capacity(eff.len() * 24 + 2);
-        s.push('{');
-        for (i, k) in keys.iter().enumerate() {
-            if i > 0 {
-                s.push(',');
-            }
-            s.push_str(&serde_json::to_string(k).unwrap_or_default());
-            s.push(':');
-            s.push_str(&serde_json::to_string(&eff[*k]).unwrap_or_default());
-        }
-        s.push('}');
-        s
+        canonical_map_json(&self.effective_dictionary())
     }
 
     pub fn meta(&self) -> Value {
@@ -185,6 +179,7 @@ impl DictionaryStore {
             "manualEntries": self.base.meta.manual_keys.len(),
             "customEntries": self.overrides.len(),
             "rules": self.base.rules.len(),
+            "exploreEntries": self.base.explore.len(),
         })
     }
 
@@ -232,6 +227,8 @@ impl DictionaryStore {
         h.update(self.canonical_dict_json().as_bytes());
         h.update(b",");
         h.update(serde_json::to_string(&self.base.rules).unwrap_or_default().as_bytes());
+        h.update(b",");
+        h.update(canonical_map_json(&self.base.explore).as_bytes());
         h.update(b"]");
         hex_lower(&h.finalize())
     }
@@ -371,6 +368,23 @@ impl DictionaryStore {
     }
 }
 
+fn canonical_map_json(map: &HashMap<String, String>) -> String {
+    let mut keys: Vec<_> = map.keys().collect();
+    keys.sort();
+    let mut s = String::with_capacity(map.len() * 24 + 2);
+    s.push('{');
+    for (i, k) in keys.iter().enumerate() {
+        if i > 0 {
+            s.push(',');
+        }
+        s.push_str(&serde_json::to_string(k).unwrap_or_default());
+        s.push(':');
+        s.push_str(&serde_json::to_string(&map[*k]).unwrap_or_default());
+    }
+    s.push('}');
+    s
+}
+
 fn hex_lower(bytes: &[u8]) -> String {
     const HEX: &[u8; 16] = b"0123456789abcdef";
     let mut s = String::with_capacity(bytes.len() * 2);
@@ -413,9 +427,16 @@ mod tests {
     fn base_dictionary_loads() {
         let store = temp_store("base");
         let meta = store.meta();
-        assert_eq!(meta["entries"], 6532);
-        assert_eq!(meta["rules"], 212);
-        assert_eq!(meta["manualEntries"], 1865);
+        assert_eq!(meta["entries"], 9194);
+        assert_eq!(meta["rules"], 297);
+        assert_eq!(meta["manualEntries"], 4563);
+        assert_eq!(meta["exploreEntries"], 6);
+        assert_eq!(store.base.explore.get("Box").map(|s| s.as_str()), Some("Box"));
+        assert_eq!(store.base.explore.get("Port").map(|s| s.as_str()), Some("Port"));
+        assert_eq!(store.base.explore.get("Previous").map(|s| s.as_str()), Some("上一页"));
+        assert_eq!(store.base.explore.get("Runs").map(|s| s.as_str()), Some("运行位置"));
+        assert_eq!(store.base.dict.get("Box").map(|s| s.as_str()), Some("盒子"));
+        assert_eq!(store.base.dict.get("Port").map(|s| s.as_str()), Some("端口"));
         assert_eq!(meta["customEntries"], 0);
     }
 
@@ -489,7 +510,7 @@ mod tests {
         let store = temp_store("legacy");
         assert_eq!(
             store.legacy_hash(),
-            "942e4285c00355d36fbfb072816e63df0fafcf6979b3f9452015f1b532ff6b93"
+            "29bf49f08609fae9e353d1e5c034e841dd9061bbfa1dc811c4b75389e77e8e3b"
         );
     }
 }

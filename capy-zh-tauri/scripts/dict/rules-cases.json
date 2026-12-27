@@ -480,6 +480,354 @@
     [
       "Updated 2 hours ago",
       "更新于 2 小时前"
+    ],
+    [
+      "By Anthropic, added 12 times",
+      "由 Anthropic 提供，已添加 12 次"
+    ],
+    [
+      "By Vercel, added 1 time",
+      "由 Vercel 提供，已添加 1 次"
+    ],
+    [
+      "By Anthropic, added 1.2k times",
+      "由 Anthropic 提供，已添加 1.2k 次"
+    ],
+    [
+      "Matches stripe in your projects",
+      "在你的项目中匹配 stripe"
+    ],
+    [
+      "Often added with Superpowers",
+      "常与 Superpowers 一起添加"
+    ],
+    [
+      "See all plugins",
+      "查看全部插件"
+    ],
+    [
+      "See all skills",
+      "查看全部技能"
+    ],
+    [
+      "See all themes",
+      "查看全部主题"
+    ],
+    [
+      "See all captains",
+      "查看全部队长"
+    ],
+    [
+      "No monitoring plugins yet",
+      "暂无监控插件"
+    ],
+    [
+      "No deployment plugins yet",
+      "暂无部署插件"
+    ],
+    [
+      "No database plugins yet",
+      "暂无数据库插件"
+    ],
+    [
+      "No docs plugins yet",
+      "暂无文档插件"
+    ],
+    [
+      "No design plugins yet",
+      "暂无设计插件"
+    ],
+    [
+      "No payments plugins yet",
+      "暂无支付插件"
+    ],
+    [
+      "No productivity plugins yet",
+      "暂无效率插件"
+    ],
+    [
+      "No other plugins yet",
+      "暂无其他插件"
+    ],
+    [
+      "No plugins listed yet",
+      "暂无列出的插件"
+    ],
+    [
+      "No skills listed yet",
+      "暂无列出的技能"
+    ],
+    [
+      "No themes listed yet",
+      "暂无列出的主题"
+    ],
+    [
+      "No captains listed yet",
+      "暂无列出的队长"
+    ],
+    [
+      "No plugins match that search",
+      "没有匹配该搜索的插件"
+    ],
+    [
+      "No skills match that search",
+      "没有匹配该搜索的技能"
+    ],
+    [
+      "No themes match that search",
+      "没有匹配该搜索的主题"
+    ],
+    [
+      "No captains match that search",
+      "没有匹配该搜索的队长"
+    ],
+    [
+      "12 times",
+      "12 次"
+    ],
+    [
+      "1.2k times",
+      "1.2k 次"
+    ],
+    [
+      "3 of 12 skills",
+      "3 / 12 个技能"
+    ],
+    [
+      "1 of 2 automations on",
+      "已开启 1 / 2 个自动化"
+    ],
+    [
+      "2 of 3 automations on",
+      "已开启 2 / 3 个自动化"
+    ],
+    [
+      "2 remote MCP servers, run by Anthropic",
+      "2 个远程 MCP 服务器，由 Anthropic 运行"
+    ],
+    [
+      "1 remote MCP server, run by Capy",
+      "1 个远程 MCP 服务器，由 Capy 运行"
+    ],
+    [
+      "3 MCP servers on each thread's machine",
+      "3 个 MCP 服务器，运行在每个会话的机器上"
+    ],
+    [
+      "Asks for read, write",
+      "需要 read, write"
+    ],
+    [
+      "Needs API_KEY, SECRET",
+      "需要 API_KEY, SECRET"
+    ],
+    [
+      "Carries 4 skills",
+      "包含 4 个技能"
+    ],
+    [
+      "Carries 1 skill",
+      "包含 1 个技能"
+    ],
+    [
+      "Recommends 3 plugins",
+      "推荐 3 个插件"
+    ],
+    [
+      "Signs in to Anthropic after Install",
+      "安装后登录 Anthropic"
+    ],
+    [
+      "Signs in with your Anthropic account",
+      "使用你的 Anthropic 账户登录"
+    ],
+    [
+      "Signed in to Anthropic once for the organization",
+      "为组织登录 Anthropic 一次"
+    ],
+    [
+      "Each member adds their own Anthropic API key",
+      "每位成员添加自己的 Anthropic API 密钥"
+    ],
+    [
+      "Uses the organization's Anthropic API key",
+      "使用组织的 Anthropic API 密钥"
+    ],
+    [
+      "Instructions and skills by Anthropic, not verified by Capy",
+      "由 Anthropic 提供的说明和技能，未经 Capy 验证"
+    ],
+    [
+      "GitHub stars, checked Dec 20",
+      "GitHub 星标，检查于 Dec 20"
+    ],
+    [
+      "On Anthropic's servers",
+      "在 Anthropic 的服务器上"
+    ],
+    [
+      "Anthropic, listed by Capy",
+      "Anthropic，由 Capy 列出"
+    ],
+    [
+      "Weekly review is on",
+      "Weekly review 已开启"
+    ],
+    [
+      "Weekly review is updated",
+      "Weekly review 已更新"
+    ],
+    [
+      "My Dock · Unavailable",
+      "My Dock · 不可用"
+    ],
+    [
+      "My Dock is no longer available, pick another machine",
+      "My Dock 已不可用，请选择另一台机器"
+    ],
+    [
+      "Weekly review was saved but not applied",
+      "Weekly review 已保存但未应用"
+    ],
+    [
+      "Loading Superpowers",
+      "正在加载 Superpowers"
+    ],
+    [
+      "Add Superpowers",
+      "添加 Superpowers"
+    ],
+    [
+      "Added Superpowers",
+      "已添加 Superpowers"
+    ],
+    [
+      "Update Superpowers",
+      "更新 Superpowers"
+    ],
+    [
+      "Updated Superpowers",
+      "已更新 Superpowers"
+    ],
+    [
+      "Set up Superpowers",
+      "设置 Superpowers"
+    ],
+    [
+      "Switch on Weekly review",
+      "开启 Weekly review"
+    ],
+    [
+      "Installed in my-project",
+      "已安装到 my-project"
+    ],
+    [
+      "Connects to mcp.example.com",
+      "连接到 mcp.example.com"
+    ],
+    [
+      "Could not add Superpowers",
+      "无法添加 Superpowers"
+    ],
+    [
+      "Could not load Superpowers",
+      "无法加载 Superpowers"
+    ],
+    [
+      "Could not create Superpowers",
+      "无法创建 Superpowers"
+    ],
+    [
+      "Could not install Superpowers",
+      "无法安装 Superpowers"
+    ],
+    [
+      "Could not open Superpowers",
+      "无法打开 Superpowers"
+    ],
+    [
+      "View 3 more",
+      "再查看 3 项"
+    ],
+    [
+      "Shared by you, built in a Capy thread",
+      "由你共享，构建于 Capy 会话"
+    ],
+    [
+      "Shared by you, from github.com/acme/plugin",
+      "由你共享，来自 github.com/acme/plugin"
+    ],
+    [
+      "Shared by Anthropic, built in a Capy thread",
+      "由 Anthropic 共享，构建于 Capy 会话"
+    ],
+    [
+      "Shared by Anthropic, from github.com/acme/plugin",
+      "由 Anthropic 共享，来自 github.com/acme/plugin"
+    ],
+    [
+      "Superpowers, and admins manage it from then on",
+      "Superpowers，此后由管理员管理"
+    ],
+    [
+      "Superpowers, its keys and connections are removed, so connect it again for the organization",
+      "Superpowers，其密钥和连接将被移除，请重新为组织连接"
+    ],
+    [
+      "Superpowers, its keys and every member's connections are removed",
+      "Superpowers，其密钥和每位成员的连接将被移除"
+    ],
+    [
+      "Superpowers, keys and connections saved for it are removed, so connect it again for the organization",
+      "Superpowers，为其保存的密钥和连接将被移除，请重新为组织连接"
+    ],
+    [
+      "Superpowers, a newer version was published since Capy proposed it",
+      "Superpowers，自 Capy 提议后已发布更新版本"
+    ],
+    [
+      "skills/a/SKILL.md: skipped, the name b differs from its directory",
+      "skills/a/SKILL.md：已跳过，名称 b 与其目录不一致"
+    ],
+    [
+      "skills/a/SKILL.md: the name b differs from its directory, listed as a",
+      "skills/a/SKILL.md：名称 b 与其目录不一致，已列为 a"
+    ],
+    [
+      "skills/a/SKILL.md: skipped, another skill is named a",
+      "skills/a/SKILL.md：已跳过，已有另一个技能名为 a"
+    ],
+    [
+      "skills/a/SKILL.md: skipped, the name is missing or invalid",
+      "skills/a/SKILL.md：已跳过，名称缺失或无效"
+    ],
+    [
+      "skills/a/SKILL.md: the name is missing, listed as a",
+      "skills/a/SKILL.md：名称缺失，已列为 a"
+    ],
+    [
+      ".claude-plugin/plugin.json: logo ignored, icon ./assets/logo.svg is not in the plugin",
+      ".claude-plugin/plugin.json：已忽略徽标，图标 ./assets/logo.svg 不在插件中"
+    ],
+    [
+      ".codex-plugin/plugin.json: ignored apps, ChatGPT app connectors do not run in Capy",
+      ".codex-plugin/plugin.json：已忽略 apps，ChatGPT 应用连接器无法在 Capy 中运行"
+    ],
+    [
+      "mcp server foo: skipped, Credential-shaped request headers belong in the authentication method",
+      "MCP 服务器 foo：已跳过，形似凭据的请求头应放在认证方式中"
+    ],
+    [
+      "mcp server foo: skipped, cwd must start with ./, ${PLUGIN_ROOT}, or ${PLUGIN_DATA}",
+      "MCP 服务器 foo：已跳过，cwd 必须以 ./、${PLUGIN_ROOT} 或 ${PLUGIN_DATA} 开头"
+    ],
+    [
+      "skills/a/SKILL.md: skipped, the frontmatter is not valid YAML: bad line 1",
+      "skills/a/SKILL.md：已跳过，frontmatter 不是有效的 YAML：bad line 1"
+    ],
+    [
+      "skills/a/SKILL.md: skipped, the frontmatter block is missing",
+      "skills/a/SKILL.md：已跳过，缺少 frontmatter 块"
     ]
   ],
   "negative": [
@@ -520,6 +868,26 @@
     "USD $5",
     "2026 年 12 月 23 日",
     "100",
-    "1,000"
+    "1,000",
+    "By Anthropic",
+    "By default",
+    "Shared by Anthropic",
+    "Needs",
+    "Asks for",
+    "Loading",
+    "Add",
+    "Update",
+    "Set up",
+    "Switch on",
+    "Installed in",
+    "Connects to",
+    "View more",
+    "See all",
+    "No plugins",
+    "2 of 3 automations",
+    "3 times more",
+    "1.2k times more",
+    "Anthropic, listed by",
+    "On Anthropic servers"
   ]
 }

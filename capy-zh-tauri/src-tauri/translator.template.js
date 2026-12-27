@@ -1,12 +1,13 @@
-/* CAPY-ZH-CN:START | runtime v1.1.0 — injected by Capy汉化工具. Do not edit inside this block. */
-/* CAPY-ZH-CN runtime v1.1.0 — translates Capy desktop UI text in the renderer DOM without touching application logic. */
+/* CAPY-ZH-CN:START | runtime v1.2.0 — injected by Capy汉化工具. Do not edit inside this block. */
+/* CAPY-ZH-CN runtime v1.2.0 — translates Capy desktop UI text in the renderer DOM without touching application logic. */
 (function () {
   'use strict';
   if (window.__capyZh) return;
 
-  var RUNTIME_VERSION = '1.1.0';
+  var RUNTIME_VERSION = '1.2.0';
   var META = /*__META__*/{};
   var DICT = /*__DICT__*/{};
+  var EXPLORE = /*__EXPLORE__*/{};
   var RULES_RAW = /*__RULES__*/[];
 
   var RULES = [];
@@ -29,6 +30,29 @@
         else if (LOW[low] !== DICT[lk]) LOW[low] = null;
       }
     } catch (e) {}
+  }
+
+  // Explore context dictionary: only consulted while the app is on /explore.
+  // It resolves keys whose global meaning differs from the Explore catalog (Box, Port, Previous, Next, Runs, Live).
+  var EXPLORE_SIZE = 0;
+  var EXPLORE_LOW = {};
+  for (var ek in EXPLORE) {
+    if (!Object.prototype.hasOwnProperty.call(EXPLORE, ek)) continue;
+    EXPLORE_SIZE++;
+    try {
+      if (ek.length <= 48) {
+        var elow = ek.toLowerCase();
+        if (EXPLORE_LOW[elow] === undefined) EXPLORE_LOW[elow] = EXPLORE[ek];
+        else if (EXPLORE_LOW[elow] !== EXPLORE[ek]) EXPLORE_LOW[elow] = null;
+      }
+    } catch (e) {}
+  }
+
+  function inExplore() {
+    try {
+      var p = (typeof location !== 'undefined' && location && location.pathname) || '';
+      return /^\/explore(?:\/|$)/.test(p);
+    } catch (e) { return false; }
   }
 
   var SKIP_TAGS = {
@@ -68,31 +92,43 @@
   }
 
   // Translation results are memoized: the same label is rendered thousands of times
-  // in a virtualized list and the rule pass (up to 99 regexes) is not cheap.
+  // in a virtualized list and the rule pass (hundreds of regexes) is not cheap.
   var trCache = null;
-  var TR_CACHE_MAX = 4000;
+  var TR_CACHE_MAX = 8000;
+
+  // Explore catalog descriptions run up to ~1500 characters, so the text limit has to
+  // cover full listing descriptions instead of only short UI labels.
+  var MAX_TEXT = 2400;
+
+  function lookup(table, lowTable, core) {
+    var hit = table[core];
+    if (hit === undefined) {
+      var norm = core.replace(/\u00a0/g, ' ').replace(/\s+/g, ' ');
+      if (norm !== core) hit = table[norm];
+      if (hit === undefined && core.length <= 48) {
+        var lowHit = lowTable[core.toLowerCase()];
+        if (lowHit) hit = lowHit;
+      }
+    }
+    return hit;
+  }
 
   function tr(raw, exactOnly) {
     if (!raw) return null;
     var m = /^([ \t\r\n]*)([\s\S]*?)([ \t\r\n]*)$/.exec(raw);
     if (!m) return null;
     var core = m[2];
-    if (!core || core.length < 2 || core.length > 320) return null;
+    if (!core || core.length < 2 || core.length > MAX_TEXT) return null;
     if (!/[A-Za-z]/.test(core)) return null;
 
-    var key = (exactOnly ? '\u0001' : '\u0000') + core;
+    var ctx = inExplore();
+    var key = (ctx ? '\u0002' : '\u0000') + (exactOnly ? '\u0001' : '\u0000') + core;
     var out = cacheGet(key);
     if (out !== undefined) return out === null ? null : m[1] + out + m[3];
 
-    var hit = DICT[core];
-    if (hit === undefined) {
-      var norm = core.replace(/\u00a0/g, ' ').replace(/\s+/g, ' ');
-      if (norm !== core) hit = DICT[norm];
-      if (hit === undefined && core.length <= 48) {
-        var lowHit = LOW[core.toLowerCase()];
-        if (lowHit) hit = lowHit;
-      }
-    }
+    var hit;
+    if (ctx) hit = lookup(EXPLORE, EXPLORE_LOW, core);
+    if (hit === undefined) hit = lookup(DICT, LOW, core);
     if (hit !== undefined && hit !== null) return cachePut(key, hit, m);
     if (exactOnly) return cachePut(key, null, m);
     if (core.length <= 200) {
@@ -207,7 +243,7 @@
   function processText(node) {
     if (!node || node.nodeType !== 3) return;
     var raw = node.nodeValue;
-    if (!raw || raw.length < 2 || raw.length > 420) return;
+    if (!raw || raw.length < 2 || raw.length > MAX_TEXT) return;
     if (lastWrite.get(node) === raw) return;
     if (!/[A-Za-z]/.test(raw)) return;
     st.texts++;
@@ -243,7 +279,7 @@
     for (var i = 0; i < ATTRS.length; i++) {
       var a = ATTRS[i];
       var v = el.getAttribute ? el.getAttribute(a) : null;
-      if (!v || v.length < 2 || v.length > 320) continue;
+      if (!v || v.length < 2 || v.length > MAX_TEXT) continue;
       if (!/[A-Za-z]/.test(v)) continue;
       var exactOnly = (a === 'title' || a === 'alt' || a === 'aria-valuetext');
       var out = tr(v, exactOnly);
@@ -520,7 +556,7 @@
 
   function statsSnapshot() {
     return {
-      hits: hits, missed: missed.length, dictSize: DICT_SIZE, ruleCount: RULES.length,
+      hits: hits, missed: missed.length, dictSize: DICT_SIZE, exploreSize: EXPLORE_SIZE, ruleCount: RULES.length,
       version: RUNTIME_VERSION, flushes: st.flushes, elementsWalked: st.elements,
       textsSeen: st.texts, attrsTranslated: st.attrs, skipMemoHits: st.memoHits,
       skipMemoMisses: st.memoMisses, subtreesSkipped: st.skippedSubtree, errors: st.errors,
@@ -530,7 +566,7 @@
 
   // Readable both as __capyZh.stats.hits and __capyZh.stats().hits.
   var statsFn = function () { return statsSnapshot(); };
-  ['hits', 'missed', 'dictSize', 'ruleCount', 'version'].forEach(function (k) {
+  ['hits', 'missed', 'dictSize', 'exploreSize', 'ruleCount', 'version'].forEach(function (k) {
     try {
       Object.defineProperty(statsFn, k, {
         enumerable: true,
@@ -542,6 +578,7 @@
   window.__capyZh = {
     version: RUNTIME_VERSION,
     dictSize: DICT_SIZE,
+    exploreSize: EXPLORE_SIZE,
     ruleCount: RULES.length,
     get hits() { return hits; },
     missed: missed,
@@ -556,6 +593,7 @@
     copyMissed: copyMissed,
     stats: statsFn,
     meta: META,
+    inExplore: inExplore,
     hotkey: {
       get enabled() { return hotkeyEnabled; },
       enable: function () { hotkeyEnabled = true; },

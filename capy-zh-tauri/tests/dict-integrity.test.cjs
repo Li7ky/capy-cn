@@ -62,7 +62,7 @@ test('真实词典逐条复核：术语、品牌、空白、换行、规则都�
     // 品牌汉化问题允许存在于已登记的已知问题里，其余条目必须干净
     if (!knownKeys.has(key)) {
       for (const alias of checker.BRAND_ALIASES) {
-        assert.equal(value.includes(alias.alias), false, `品牌被汉化成「${alias.alias}」：${key}`);
+        assert.equal(checker.brandAliasHit(value, alias.alias), false, `品牌被汉化成「${alias.alias}」：${key}`);
       }
     }
   }
@@ -113,6 +113,35 @@ test('mixedAnomaly 只报告原文里没有的拉丁词', () => {
   assert.deepEqual(checker.mixedAnomaly('Open project', '打开 Phabricator 项目'), ['Phabricator']);
   // 纯缩写与型号不参与统计
   assert.deepEqual(checker.mixedAnomaly('Model list', '模型列表 API'), []);
+});
+
+test('brandAliasHit 放行「多模态 / 模态框」这类普通词，仍拦截 Modal 品牌误译', () => {
+  assert.equal(checker.brandAliasHit('多模态输入', '模态'), false);
+  assert.equal(checker.brandAliasHit('自定义模态框代码', '模态'), false);
+  assert.equal(checker.brandAliasHit('打开模态窗口', '模态'), true);
+  assert.equal(checker.brandAliasHit('松弛', '松弛'), true);
+});
+
+test('探索上下文词典与源文件同步，且只在 explore 段出现', () => {
+  const overrides = require('../scripts/dict/explore-overrides.json');
+  assert.ok(BASE.explore && typeof BASE.explore === 'object');
+  assert.deepEqual(BASE.explore, overrides);
+  assert.equal(BASE.meta.exploreEntries, Object.keys(overrides).length);
+  // 全局词义保持不变，冲突只在探索页由 explore 段覆盖
+  assert.equal(BASE.dict.Box, '盒子');
+  assert.equal(BASE.dict.Port, '端口');
+  assert.equal(BASE.explore.Box, 'Box');
+  assert.equal(BASE.explore.Port, 'Port');
+  assert.equal(BASE.explore.Previous, '上一页');
+  assert.equal(BASE.dict.Previous, '上一步');
+});
+
+test('超长译文只统计短原文：长描述不触发膨胀阈值', () => {
+  const longKey = Object.keys(BASE.dict).find((k) => k.length > 400);
+  assert.ok(longKey, '词典里应有探索目录的长描述');
+  assert.ok(BASE.dict[longKey].length > 60);
+  const result = checker.runChecks(checker.DEFAULT_PATHS);
+  assert.equal(result.stats.longTranslation, 0);
 });
 
 test('体检器能在人造坏数据上抓到每一类问题', (t) => {

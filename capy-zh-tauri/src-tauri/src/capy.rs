@@ -1062,7 +1062,7 @@ impl CapyLocalizer {
         self.ensure_closed(on_progress, 28)?;
 
         emit(on_progress, Progress::new("build", 48, "正在生成中文运行时与词典…"));
-        let (dict_val, rules_val, meta, entries, rules_len, dict_version, dict_hash) = {
+        let (dict_val, rules_val, explore_val, meta, entries, rules_len, dict_version, dict_hash) = {
             let dict = self.dict_lock();
             let eff = dict.effective_dictionary();
             let mut obj = Map::new();
@@ -1072,6 +1072,10 @@ impl CapyLocalizer {
             let entries = eff.len();
             let rules = dict.base.rules.clone();
             let rules_len = rules.len();
+            let mut explore_obj = Map::new();
+            for (k, v) in &dict.base.explore {
+                explore_obj.insert(k.clone(), Value::String(v.clone()));
+            }
             let dict_version = dict
                 .base
                 .meta
@@ -1083,11 +1087,21 @@ impl CapyLocalizer {
                 "version": runtime::RUNTIME_VERSION,
                 "entries": entries,
                 "rules": rules_len,
+                "exploreEntries": explore_obj.len(),
                 "generatedAt": now_iso(),
             });
-            (Value::Object(obj), Value::Array(rules), meta, entries, rules_len, dict_version, dict_hash)
+            (
+                Value::Object(obj),
+                Value::Array(rules),
+                Value::Object(explore_obj),
+                meta,
+                entries,
+                rules_len,
+                dict_version,
+                dict_hash,
+            )
         };
-        let runtime_source = runtime::build_runtime_source(&dict_val, &rules_val, &meta)?;
+        let runtime_source = runtime::build_runtime_source(&dict_val, &rules_val, &meta, &explore_val)?;
         let original_trimmed = prep.original.trim_end();
         let next = format!("{}\n\n{}\n", original_trimmed, runtime_source);
         let patched_hash = sha256_hex(next.as_bytes());

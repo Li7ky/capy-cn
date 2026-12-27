@@ -18,7 +18,8 @@ const DEFAULT_PATHS = {
   dict: path.join(ROOT, 'src-tauri', 'dict', 'zh-CN.json'),
   rules: path.join(ROOT, 'scripts', 'dict', 'rules.json'),
   mtCache: path.join(ROOT, 'scripts', 'dict', 'mt-cache.json'),
-  manual: ['manual-core.json', 'manual-extra.json', 'manual-fixes.json'].map((f) =>
+  exploreOverrides: path.join(ROOT, 'scripts', 'dict', 'explore-overrides.json'),
+  manual: ['manual-core.json', 'manual-extra.json', 'manual-fixes.json', 'explore-zh.json'].map((f) =>
     path.join(ROOT, 'scripts', 'dict', f)
   )
 };
@@ -69,13 +70,25 @@ const BRAND_ALIASES = [
   { alias: '奎文', brand: 'Qwen' }
 ];
 
+// 品牌误译的合法词形：这些词里的「模态」是普通词汇（multimodal / modal dialog），不是 Modal 品牌。
+const BRAND_ALIAS_ALLOW = {
+  '模态': ['多模态', '模态框']
+};
+
+function brandAliasHit(value, alias) {
+  let v = value;
+  for (const ok of BRAND_ALIAS_ALLOW[alias] || []) v = v.split(ok).join('');
+  return v.includes(alias);
+}
+
 // 必须保持拉丁写法的品牌与模型名。译文里出现中文覆盖即为错误。
 // 品牌清单以 terms.cjs 为唯一事实来源，这里只补体检器额外关心的几个缩写/平台名。
 const BRANDS = [
   ...new Set([
     ...terms.BRANDS,
     'Capy Max', 'Claude Code', 'MCP', 'Figma', 'Electron', 'Opus', 'Sonnet', 'Haiku', 'Fable',
-    'Llama', 'Mistral', 'Cursor', 'VS Code', 'AI', 'API', 'Base64', 'Git', 'Google Cloud', 'Google Workspace'
+    'Llama', 'Mistral', 'Cursor', 'VS Code', 'AI', 'API', 'Base64', 'Git', 'Google Cloud', 'Google Workspace',
+    'URL', 'HTTP', 'OAuth'
   ])
 ];
 
@@ -86,7 +99,8 @@ const LATIN_ALLOW = new Set(
   Cursor Electron Opus Sonnet Haiku Fable PR API URL URI JSON YAML TOML XML HTML CSS JS TS TSX JSX AI SDK CLI
   CPU GPU RAM VM ID UUID OK PDF PNG JPEG SVG GIF WebP CSV ISO UTC GMT DNS TLS SSH HTTP HTTPS SQL OAuth SSO
   TOTP MFA macOS Windows Linux Ubuntu Node npm pnpm yarn Bun Chrome Firefox Safari Edge iOS Android Telegram
-  Discord WhatsApp Email Markdown LaTeX ASCII UTF Unicode Pixel Datadog Sentry Linear Slack Canva`
+  Discord WhatsApp Email Markdown LaTeX ASCII UTF Unicode Pixel Datadog Sentry Linear Slack Canva
+  Word PowerPoint Excel`
     .split(/\s+/)
     .filter(Boolean)
 );
@@ -282,7 +296,7 @@ function runChecks(paths = DEFAULT_PATHS, options = {}) {
       }
     }
     for (const b of BRAND_ALIASES) {
-      if (value.includes(b.alias)) {
+      if (brandAliasHit(value, b.alias)) {
         add('error', 'src-tauri/dict/zh-CN.json', 'brand-alias', key, `「${b.alias}」应为 ${b.brand}`);
       }
     }
@@ -300,7 +314,8 @@ function runChecks(paths = DEFAULT_PATHS, options = {}) {
       nonCjk++;
       add('warn', 'src-tauri/dict/zh-CN.json', 'no-cjk', key, '译文不含中文');
     }
-    if (value.length > THRESHOLDS.maxTranslationLength) {
+    // 只有「原文很短、译文却很长」才算膨胀；长描述（探索目录的插件说明等）译文长是正常的。
+    if (value.length > THRESHOLDS.maxTranslationLength && key.length <= THRESHOLDS.maxTranslationLength) {
       longTranslation++;
       add('warn', 'src-tauri/dict/zh-CN.json', 'long-translation', key, `译文 ${value.length} 字符`);
     }
@@ -345,7 +360,7 @@ function runChecks(paths = DEFAULT_PATHS, options = {}) {
         if (value.includes(t.word)) add('error', rel, 'banned-term', key, `出现「${t.word}」，应为「${t.want}」`);
       }
       for (const b of BRAND_ALIASES) {
-        if (value.includes(b.alias)) add('error', rel, 'brand-alias', key, `「${b.alias}」应为 ${b.brand}`);
+        if (brandAliasHit(value, b.alias)) add('error', rel, 'brand-alias', key, `「${b.alias}」应为 ${b.brand}`);
       }
       const missingBrand = brandKeyMissingLatin(key, value);
       if (missingBrand) add('error', rel, 'brand-latin', key, `品牌名 ${missingBrand} 被翻译成中文`);
@@ -367,6 +382,78 @@ function runChecks(paths = DEFAULT_PATHS, options = {}) {
     } else if (dictEntries[key] !== value) {
       stale++;
       add('error', 'src-tauri/dict/zh-CN.json', 'stale-build', key, '构建产物与人工源不一致，请运行 npm run dict:build');
+    }
+  }
+
+  // --- 探索上下文词典（explore 段）：只在探索页生效，解决与全局词义冲突的词条 ---
+  const exploreEntries = built.explore;
+  let exploreCount = 0;
+  if (exploreEntries !== undefined && (typeof exploreEntries !== 'object' || exploreEntries === null || Array.isArray(exploreEntries))) {
+    add('error', 'src-tauri/dict/zh-CN.json', 'explore-shape', 'explore', 'explore 段应为 {原文: 译文} 对象');
+  } else if (exploreEntries) {
+    for (const [key, value] of Object.entries(exploreEntries)) {
+      exploreCount++;
+      if (typeof value !== 'string') {
+        add('error', 'src-tauri/dict/zh-CN.json', 'value-type', key, '译文不是字符串');
+        continue;
+      }
+      if (!key.trim()) add('error', 'src-tauri/dict/zh-CN.json', 'empty-key', key, '键为空');
+      if (key !== key.trim()) add('error', 'src-tauri/dict/zh-CN.json', 'key-whitespace', key, '键首尾有空白');
+      if (!value.trim()) add('error', 'src-tauri/dict/zh-CN.json', 'empty-value', key, '译文为空');
+      if (value !== value.trim()) add('error', 'src-tauri/dict/zh-CN.json', 'value-whitespace', key, '译文首尾有空白');
+      if (value.includes('\r')) add('error', 'src-tauri/dict/zh-CN.json', 'value-cr', key, '译文含 \\r');
+      if (countNewlines(value) !== countNewlines(key)) {
+        add('error', 'src-tauri/dict/zh-CN.json', 'value-newline', key, '译文换行数与原文不一致');
+      }
+      for (const t of BANNED_TERMS) {
+        if (value.includes(t.word)) add('error', 'src-tauri/dict/zh-CN.json', 'banned-term', key, `出现「${t.word}」，应为「${t.want}」`);
+      }
+      for (const b of BRAND_ALIASES) {
+        if (brandAliasHit(value, b.alias)) add('error', 'src-tauri/dict/zh-CN.json', 'brand-alias', key, `「${b.alias}」应为 ${b.brand}`);
+      }
+    }
+  }
+  if (paths.exploreOverrides) {
+    const rel = relative(paths.exploreOverrides);
+    const load = loadJson(paths.exploreOverrides);
+    if (!load.ok) {
+      add('error', rel, 'explore-read', rel, load.error);
+    } else if (!load.data || typeof load.data !== 'object' || Array.isArray(load.data)) {
+      add('error', rel, 'explore-shape', rel, '上下文词典应为 {原文: 译文} 对象');
+    } else {
+      for (const [key, value] of Object.entries(load.data)) {
+        if (typeof value !== 'string') {
+          add('error', rel, 'value-type', key, '译文不是字符串');
+          continue;
+        }
+        if (!key.trim()) add('error', rel, 'empty-key', key, '键为空');
+        if (key !== key.trim()) add('error', rel, 'key-whitespace', key, '键首尾有空白');
+        if (!value.trim()) add('error', rel, 'empty-value', key, '译文为空');
+        if (value !== value.trim()) add('error', rel, 'value-whitespace', key, '译文首尾有空白');
+        if (value.includes('\r')) add('error', rel, 'value-cr', key, '译文含 \\r');
+        if (countNewlines(value) !== countNewlines(key)) {
+          add('error', rel, 'value-newline', key, '译文换行数与原文不一致');
+        }
+        for (const t of BANNED_TERMS) {
+          if (value.includes(t.word)) add('error', rel, 'banned-term', key, `出现「${t.word}」，应为「${t.want}」`);
+        }
+        for (const b of BRAND_ALIASES) {
+          if (brandAliasHit(value, b.alias)) add('error', rel, 'brand-alias', key, `「${b.alias}」应为 ${b.brand}`);
+        }
+        if (!exploreEntries || !Object.prototype.hasOwnProperty.call(exploreEntries, key)) {
+          add('error', 'src-tauri/dict/zh-CN.json', 'stale-explore', key, '上下文词条未出现在构建产物里，请运行 npm run dict:build');
+        } else if (exploreEntries[key] !== value) {
+          add('error', 'src-tauri/dict/zh-CN.json', 'stale-explore', key, '构建产物的 explore 段与源文件不一致，请运行 npm run dict:build');
+        }
+      }
+      for (const dup of findDuplicateKeys(load.raw)) {
+        add('error', rel, 'duplicate-key', dup, '同一对象内重复出现');
+      }
+      for (const key of Object.keys(exploreEntries || {})) {
+        if (!Object.prototype.hasOwnProperty.call(load.data, key)) {
+          add('error', 'src-tauri/dict/zh-CN.json', 'stale-explore', key, '构建产物的 explore 段多出源文件里没有的词条，请运行 npm run dict:build');
+        }
+      }
     }
   }
 
@@ -419,7 +506,7 @@ function runChecks(paths = DEFAULT_PATHS, options = {}) {
           }
         }
         for (const b of BRAND_ALIASES) {
-          if (replacement.includes(b.alias)) {
+          if (brandAliasHit(replacement, b.alias)) {
             add('error', 'scripts/dict/rules.json', 'brand-alias', where, `替换串「${b.alias}」应为 ${b.brand}`);
           }
         }
@@ -450,6 +537,7 @@ function runChecks(paths = DEFAULT_PATHS, options = {}) {
   stats.machine = total - manualCount;
   stats.manualRatio = total ? manualCount / total : 0;
   stats.rules = ruleCount;
+  stats.explore = exploreCount;
   stats.untranslated = untranslated;
   stats.untranslatedRatio = total ? untranslated / total : 0;
   stats.longTranslation = longTranslation;
@@ -505,6 +593,7 @@ function formatReport(result) {
   lines.push(`  总条目        ${s.total}`);
   lines.push(`  人工 / 机翻   ${s.manual} / ${s.machine}（人工占比 ${pct(s.manualRatio)}）`);
   lines.push(`  动态规则      ${s.rules}`);
+  lines.push(`  探索上下文    ${s.explore}（仅在探索页优先命中）`);
   lines.push(`  机翻缓存含违禁词 ${s.mt ? s.mt.bannedHits : 0} 条（构建时会被术语纠偏修正）`);
   lines.push('');
   lines.push('质量统计（括号内为阈值）');
@@ -596,5 +685,7 @@ module.exports = {
   KNOWN_ISSUES,
   BANNED_TERMS,
   BRAND_ALIASES,
+  BRAND_ALIAS_ALLOW,
+  brandAliasHit,
   BRANDS
 };
