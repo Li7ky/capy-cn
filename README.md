@@ -1,7 +1,5 @@
 # Capy 汉化工具 · 一键把 Capy 桌面端变成简体中文
 
-> 适配 **Capy 0.13.2**（Windows x64）· Tauri 2 / WebView2 单文件版 · 纯本地运行 · 一键汉化 / 一键还原 · 带可视化 GUI
-
 ![概览](docs/screenshots/01-概览.png)
 
 ---
