@@ -414,7 +414,7 @@ mod tests {
             .unwrap()
             .as_nanos();
         let path = std::env::temp_dir().join(format!(
-            "capyzh-test-{}-{}-{}.json",
+            "capycn-test-{}-{}-{}.json",
             tag,
             std::process::id(),
             n

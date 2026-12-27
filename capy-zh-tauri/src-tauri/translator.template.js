@@ -68,11 +68,11 @@
     '[data-slot="code-block"],[data-slot="terminal"],[data-slot="markdown-code"],[data-slot="markdown-code-body"],' +
     '[data-slot="reply-quote"],[data-slot="ask-context"],[data-slot="drive-references"],' +
     '[data-bubble-body],[data-quote-source],' +
-    '[contenteditable="true"],[contenteditable=""],[contenteditable="plaintext-only"],[data-cap-cn-skip]';
+    '[contenteditable="true"],[contenteditable=""],[contenteditable="plaintext-only"],[data-capy-cn-skip]';
 
   var ATTRS = ['placeholder', 'aria-label', 'title', 'alt', 'data-placeholder', 'aria-description', 'aria-valuetext',
     'aria-placeholder', 'data-tooltip', 'data-title'];
-  var STRUCT_ATTRS = ['class', 'contenteditable', 'translate', 'data-cap-cn-skip',
+  var STRUCT_ATTRS = ['class', 'contenteditable', 'translate', 'data-capy-cn-skip',
     'data-markdown-block', 'data-markdown-plain', 'data-markdown-inline-code', 'data-markdown-heading'];
   var ATTR_SET = {}, STRUCT_SET = {};
   for (var ai = 0; ai < ATTRS.length; ai++) ATTR_SET[ATTRS[ai]] = 1;
@@ -225,7 +225,7 @@
     if (SKIP_TAGS[n.nodeName]) return 2;
     if (n.isContentEditable) return 2;
     if (n.hasAttribute) {
-      if (n.hasAttribute('data-cap-cn-skip')) return 2;
+      if (n.hasAttribute('data-capy-cn-skip')) return 2;
       if (n.getAttribute('translate') === 'no') return 2;
     }
     if (n.matches && n.matches(HARD_SELECTOR)) return 2;
@@ -562,7 +562,7 @@
       if (old && old.parentNode) old.parentNode.removeChild(old);
       var d = document.createElement('div');
       d.id = '__capy-cn-toast';
-      d.setAttribute('data-cap-cn-skip', '1');
+      d.setAttribute('data-capy-cn-skip', '1');
       d.setAttribute('translate', 'no');
       d.textContent = msg;
       d.style.cssText = 'position:fixed;left:50%;bottom:32px;transform:translateX(-50%);z-index:2147483647;' +
@@ -590,7 +590,7 @@
       try {
         var ta = document.createElement('textarea');
         ta.value = json;
-        ta.setAttribute('data-cap-cn-skip', '1');
+        ta.setAttribute('data-capy-cn-skip', '1');
         ta.style.cssText = 'position:fixed;left:-9999px;top:0;opacity:0;';
         (document.body || document.documentElement).appendChild(ta);
         ta.select();
