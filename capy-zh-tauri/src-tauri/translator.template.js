@@ -1,11 +1,11 @@
-/* YIYU-ZH:START | runtime v2.0.0 — injected by 译屿. Do not edit inside this block. */
-/* YIYU-ZH runtime v2.0.0 — translates Capy desktop UI text in the renderer DOM without touching application logic. */
+/* CAPY-CN-ZH:START | runtime v3.0.0 — injected by Capy CN. Do not edit inside this block. */
+/* CAPY-CN-ZH runtime v3.0.0 — translates Capy desktop UI text in the renderer DOM without touching application logic. */
 (function () {
   'use strict';
-  // __capyZh 是 v1.x 旧全局名：残留场景下也要拦住，避免双注入。
-  if (window.__yiyuZh || window.__capyZh) return;
+  // __yiyuZh / __capyZh 是 v2.x / v1.x 旧全局名：残留场景下也要拦住，避免双注入。
+  if (window.__capyCn || window.__yiyuZh || window.__capyZh) return;
 
-  var RUNTIME_VERSION = '2.0.0';
+  var RUNTIME_VERSION = '3.0.0';
   var META = /*__META__*/{};
   var DICT = /*__DICT__*/{};
   var EXPLORE = /*__EXPLORE__*/{};
@@ -68,11 +68,11 @@
     '[data-slot="code-block"],[data-slot="terminal"],[data-slot="markdown-code"],[data-slot="markdown-code-body"],' +
     '[data-slot="reply-quote"],[data-slot="ask-context"],[data-slot="drive-references"],' +
     '[data-bubble-body],[data-quote-source],' +
-    '[contenteditable="true"],[contenteditable=""],[contenteditable="plaintext-only"],[data-yiyu-zh-skip]';
+    '[contenteditable="true"],[contenteditable=""],[contenteditable="plaintext-only"],[data-cap-cn-skip]';
 
   var ATTRS = ['placeholder', 'aria-label', 'title', 'alt', 'data-placeholder', 'aria-description', 'aria-valuetext',
     'aria-placeholder', 'data-tooltip', 'data-title'];
-  var STRUCT_ATTRS = ['class', 'contenteditable', 'translate', 'data-yiyu-zh-skip',
+  var STRUCT_ATTRS = ['class', 'contenteditable', 'translate', 'data-cap-cn-skip',
     'data-markdown-block', 'data-markdown-plain', 'data-markdown-inline-code', 'data-markdown-heading'];
   var ATTR_SET = {}, STRUCT_SET = {};
   for (var ai = 0; ai < ATTRS.length; ai++) ATTR_SET[ATTRS[ai]] = 1;
@@ -225,7 +225,7 @@
     if (SKIP_TAGS[n.nodeName]) return 2;
     if (n.isContentEditable) return 2;
     if (n.hasAttribute) {
-      if (n.hasAttribute('data-yiyu-zh-skip')) return 2;
+      if (n.hasAttribute('data-cap-cn-skip')) return 2;
       if (n.getAttribute('translate') === 'no') return 2;
     }
     if (n.matches && n.matches(HARD_SELECTOR)) return 2;
@@ -388,7 +388,7 @@
   function hookAttachShadow(win) {
     try {
       var proto = win && win.Element && win.Element.prototype;
-      if (!proto || !proto.attachShadow || proto.attachShadow.__yiyuZhHooked) return;
+      if (!proto || !proto.attachShadow || proto.attachShadow.__capyCnHooked) return;
       var orig = proto.attachShadow;
       var patched = function (init) {
         var root = orig.apply(this, arguments);
@@ -397,7 +397,7 @@
         } catch (e) {}
         return root;
       };
-      patched.__yiyuZhHooked = 1;
+      patched.__capyCnHooked = 1;
       proto.attachShadow = patched;
     } catch (e) {}
   }
@@ -558,11 +558,11 @@
     try {
       var host = document.body || document.documentElement;
       if (!host) return;
-      var old = document.getElementById('__yiyu-zh-toast');
+      var old = document.getElementById('__capy-cn-toast');
       if (old && old.parentNode) old.parentNode.removeChild(old);
       var d = document.createElement('div');
-      d.id = '__yiyu-zh-toast';
-      d.setAttribute('data-yiyu-zh-skip', '1');
+      d.id = '__capy-cn-toast';
+      d.setAttribute('data-cap-cn-skip', '1');
       d.setAttribute('translate', 'no');
       d.textContent = msg;
       d.style.cssText = 'position:fixed;left:50%;bottom:32px;transform:translateX(-50%);z-index:2147483647;' +
@@ -583,14 +583,14 @@
     var json = JSON.stringify(missed.slice());
     var finish = function (ok) {
       toast(ok ? ('已复制 ' + missed.length + ' 条未翻译文本')
-        : ('复制失败，共 ' + missed.length + ' 条未翻译文本（控制台：__yiyuZh.missedJSON()）'));
+        : ('复制失败，共 ' + missed.length + ' 条未翻译文本（控制台：__capyCn.missedJSON()）'));
       return ok;
     };
     var fallback = function () {
       try {
         var ta = document.createElement('textarea');
         ta.value = json;
-        ta.setAttribute('data-yiyu-zh-skip', '1');
+        ta.setAttribute('data-cap-cn-skip', '1');
         ta.style.cssText = 'position:fixed;left:-9999px;top:0;opacity:0;';
         (document.body || document.documentElement).appendChild(ta);
         ta.select();
@@ -631,7 +631,7 @@
     };
   }
 
-  // Readable both as __yiyuZh.stats.hits and __yiyuZh.stats().hits.
+  // Readable both as __capyCn.stats.hits and __capyCn.stats().hits.
   var statsFn = function () { return statsSnapshot(); };
   ['hits', 'missed', 'dictSize', 'exploreSize', 'ruleCount', 'version'].forEach(function (k) {
     try {
@@ -642,7 +642,7 @@
     } catch (e) {}
   });
 
-  window.__yiyuZh = {
+  window.__capyCn = {
     version: RUNTIME_VERSION,
     dictSize: DICT_SIZE,
     exploreSize: EXPLORE_SIZE,
@@ -667,7 +667,7 @@
       disable: function () { hotkeyEnabled = false; }
     }
   };
-  // 兼容别名：v1.x 调试脚本 / 用户习惯读 __capyZh。
-  window.__capyZh = window.__yiyuZh;
+  // 兼容别名：v1.x / v2.x 调试脚本与用户习惯里的旧全局名。
+  window.__yiyuZh = window.__capyZh = window.__capyCn;
 })();
-/* YIYU-ZH:END */
+/* CAPY-CN-ZH:END */

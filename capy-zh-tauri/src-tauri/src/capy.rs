@@ -16,14 +16,14 @@ use std::time::{Duration, Instant, SystemTime};
 
 pub const EXE_NAME: &str = "Capy.exe";
 const REL_ASAR: &str = "resources/app.asar";
-const TMP_SUFFIX: &str = ".yiyu.tmp";
-const BAK_SUFFIX: &str = ".yiyu.bak";
-/// v1.x「Capy汉化工具」遗留的临时文件后缀：崩溃恢复时要一并认，不然老版本
-/// 写一半崩掉的 .capyzh.tmp 会永远躺在那儿。
-const LEGACY_TMP_SUFFIX: &str = ".capyzh.tmp";
-const LEGACY_BAK_SUFFIX: &str = ".capyzh.bak";
-const TMP_SUFFIXES: [&str; 2] = [TMP_SUFFIX, LEGACY_TMP_SUFFIX];
-const BAK_SUFFIXES: [&str; 2] = [BAK_SUFFIX, LEGACY_BAK_SUFFIX];
+const TMP_SUFFIX: &str = ".capycn.tmp";
+const BAK_SUFFIX: &str = ".capycn.bak";
+/// 历史品牌遗留的临时文件后缀：「译屿」v2.x 与「Capy汉化工具」v1.x。
+/// 崩溃恢复时要一并认，不然老版本写一半崩掉的临时文件会永远躺在那儿。
+const LEGACY_TMP_SUFFIXES: [&str; 2] = [".yiyu.tmp", ".capyzh.tmp"];
+const LEGACY_BAK_SUFFIXES: [&str; 2] = [".yiyu.bak", ".capyzh.bak"];
+const TMP_SUFFIXES: [&str; 3] = [TMP_SUFFIX, LEGACY_TMP_SUFFIXES[0], LEGACY_TMP_SUFFIXES[1]];
+const BAK_SUFFIXES: [&str; 3] = [BAK_SUFFIX, LEGACY_BAK_SUFFIXES[0], LEGACY_BAK_SUFFIXES[1]];
 const MIN_ORIGINAL_BYTES: usize = 50000;
 
 pub fn rel_acq() -> PathBuf {
@@ -521,7 +521,7 @@ impl CapyLocalizer {
 
     fn is_writable_dir(&self, dir: &Path) -> bool {
         // 目录可写：尝试创建探针文件（固定文件名，崩溃残留会在下次运行时被覆盖清理）
-        let probe = dir.join(".yiyu-wcheck");
+        let probe = dir.join(".capycn-wcheck");
         let dir_ok = fs::File::create(&probe)
             .map(|mut f| {
                 let _ = f.write_all(b"x");
@@ -794,7 +794,7 @@ impl CapyLocalizer {
             return Err("未找到 Capy 安装目录，请先在“设置”中指定".to_string());
         };
         let acq_path = dir.join(rel_acq());
-        // 崩溃恢复：上次写入中途退出可能留下 .yiyu.tmp/.yiyu.bak（或 v1.x 的 .capyzh.*）。
+        // 崩溃恢复：上次写入中途退出可能留下 .capycn.tmp/.capycn.bak（或历史品牌的 .yiyu.* / .capyzh.*）。
         // 目标缺失时优先用 .bak 还原（写入前状态），否则用已校验过的 .tmp 补齐。
         if !acq_path.exists() {
             for suf in BAK_SUFFIXES {
@@ -1264,7 +1264,7 @@ mod tests {
             .duration_since(SystemTime::UNIX_EPOCH)
             .unwrap()
             .as_nanos();
-        let dir = std::env::temp_dir().join(format!("yiyu-atomic-{}-{}", std::process::id(), n));
+        let dir = std::env::temp_dir().join(format!("capycn-atomic-{}-{}", std::process::id(), n));
         fs::create_dir_all(&dir).unwrap();
         let dict = Arc::new(Mutex::new(DictionaryStore::new(dir.join("overrides.json"))));
         let loc = CapyLocalizer::new(dir.clone(), dict);

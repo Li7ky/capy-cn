@@ -29,7 +29,7 @@ struct AppState {
 fn default_data_dir() -> PathBuf {
     let dir = if let Ok(appdata) = std::env::var("APPDATA") {
         if !appdata.is_empty() {
-            PathBuf::from(appdata).join("译屿")
+            PathBuf::from(appdata).join("Capy CN")
         } else {
             PathBuf::new()
         }
@@ -42,12 +42,12 @@ fn default_data_dir() -> PathBuf {
                 PathBuf::from(profile)
                     .join("AppData")
                     .join("Roaming")
-                    .join("译屿")
+                    .join("Capy CN")
             } else {
-                std::env::temp_dir().join("译屿")
+                std::env::temp_dir().join("Capy CN")
             }
         } else {
-            std::env::temp_dir().join("译屿")
+            std::env::temp_dir().join("Capy CN")
         }
     } else {
         dir
@@ -56,33 +56,37 @@ fn default_data_dir() -> PathBuf {
     dir
 }
 
-/// v1.x「Capy汉化工具」的数据目录迁到「译屿」：首次启动时把设置、状态、
+/// 历史品牌的数据目录迁移到「Capy CN」：首次启动时把设置、状态、
 /// 词条覆盖、备份与日志整体搬过去，用户无感升级。
+/// 「译屿」v2.x 的数据更新，优先迁它；没有再退回 v1.x「Capy汉化工具」。
 fn migrate_legacy_data_dir(new_dir: &Path) {
     if new_dir.exists() {
         return;
     }
-    let legacy = new_dir
-        .parent()
-        .map(|p| p.join("Capy汉化工具"))
-        .unwrap_or_default();
-    if !legacy.is_dir() {
-        return;
-    }
-    fn copy_tree(src: &Path, dst: &Path) {
-        let _ = fs::create_dir_all(dst);
-        let Ok(rd) = fs::read_dir(src) else { return };
-        for e in rd.flatten() {
-            let s = e.path();
-            let d = dst.join(e.file_name());
-            if s.is_dir() {
-                copy_tree(&s, &d);
-            } else if !d.exists() {
-                let _ = fs::copy(&s, &d);
+    let Some(parent) = new_dir.parent() else { return };
+    for legacy_name in ["译屿", "Capy汉化工具"] {
+        let legacy = parent.join(legacy_name);
+        if !legacy.is_dir() {
+            continue;
+        }
+        fn copy_tree(src: &Path, dst: &Path) {
+            let _ = fs::create_dir_all(dst);
+            let Ok(rd) = fs::read_dir(src) else { return };
+            for e in rd.flatten() {
+                let s = e.path();
+                let d = dst.join(e.file_name());
+                if s.is_dir() {
+                    copy_tree(&s, &d);
+                } else if !d.exists() {
+                    let _ = fs::copy(&s, &d);
+                }
             }
         }
+        copy_tree(&legacy, new_dir);
+        if new_dir.exists() {
+            break;
+        }
     }
-    copy_tree(&legacy, new_dir);
 }
 
 fn downloads_dir(data_dir: &Path) -> PathBuf {
@@ -613,9 +617,9 @@ async fn save_file(
     let filter_name = if is_csv { "CSV 文件" } else { "JSON 文件" };
     let default_name = default_name.unwrap_or_else(|| {
         if is_csv {
-            "yiyu-dict.csv".to_string()
+            "capy-cn-dict.csv".to_string()
         } else {
-            "yiyu-dict.json".to_string()
+            "capy-cn-dict.json".to_string()
         }
     });
     let mut dialog = rfd::FileDialog::new()
@@ -655,7 +659,7 @@ async fn save_file(
 #[tauri::command]
 async fn export_logs(app: AppHandle, state: State<'_, AppState>) -> Result<Value, String> {
     let date = chrono::Local::now().format("%Y-%m-%d").to_string();
-    let default_name = format!("yiyu-logs-{}.txt", date);
+    let default_name = format!("capy-cn-logs-{}.txt", date);
     let mut dialog = rfd::FileDialog::new()
         .set_title("导出运行日志")
         .set_file_name(&default_name)

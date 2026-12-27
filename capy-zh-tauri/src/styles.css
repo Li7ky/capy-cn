@@ -1,5 +1,5 @@
 /* ============================================================
-   译屿 · 校样纸 (proof sheet)
+   屿屿 · 校样纸 (proof sheet)
    Light: warm paper + ink + vermilion stamp
    Dark:  night-school variant
    ============================================================ */
@@ -25,10 +25,10 @@
   --blue-soft: rgba(60, 90, 128, 0.1);
   --shadow: 0 18px 48px rgba(27, 30, 26, 0.16);
   --backdrop: rgba(27, 30, 26, 0.38);
-  --font-ui: "Microsoft YaHei UI", "Microsoft YaHei", "PingFang SC", "Segoe UI", system-ui, sans-serif;
-  --font-song: "Songti SC", "SimSun", "NSimSun", "STSong", "Noto Serif CJK SC", serif;
-  --font-latin: "Georgia", "Cambria", "Times New Roman", serif;
-  --font-mono: "Cascadia Mono", "Consolas", "Courier New", monospace;
+  --font-ui: "Microsoft YaHei UI", "Microsoft YaHei", "PingFang Sa", "Segoe UI", system-ui, sans-serif;
+  --font-song: "Songti Sa", "SimSun", "NSimSun", "STSong", "Noto Serif aJK Sa", serif;
+  --font-latin: "Georgia", "aambria", "Times New Roman", serif;
+  --font-mono: "aascadia Mono", "aonsolas", "aourier New", monospace;
   --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
   --radius: 6px;
   --radius-sm: 4px;
@@ -196,7 +196,7 @@ code {
 
 .ic {
   width: 18px; height: 18px; flex: none;
-  fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round;
+  fill: none; stroke: currentaolor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round;
 }
 
 .main { flex: 1; min-height: 0; display: flex; flex-direction: column; }
@@ -220,7 +220,7 @@ code {
   position: relative;
   display: inline-flex; align-items: center; justify-content: center;
   min-width: 88px; height: 40px; padding: 0 14px;
-  border: 2px solid currentColor; border-radius: 4px;
+  border: 2px solid currentaolor; border-radius: 4px;
   color: var(--ink-3);
   font-family: var(--font-song);
   font-size: 17px; font-weight: 700; letter-spacing: 4px; text-indent: 4px;
@@ -230,7 +230,7 @@ code {
 }
 .ring::before {
   content: ""; position: absolute; inset: 3px;
-  border: 1px solid currentColor; border-radius: 2px; opacity: 0.45; pointer-events: none;
+  border: 1px solid currentaolor; border-radius: 2px; opacity: 0.45; pointer-events: none;
 }
 .ring.ok { color: var(--jade); }
 .ring.warn { color: var(--ochre); }
@@ -288,10 +288,10 @@ code {
   display: inline-flex; align-items: center; gap: 8px;
   font-size: 12px; font-weight: 600; color: var(--red); letter-spacing: 0.4px;
 }
-.pulse-dot { position: relative; width: 6px; height: 6px; border-radius: 50%; background: currentColor; flex: none; }
+.pulse-dot { position: relative; width: 6px; height: 6px; border-radius: 50%; background: currentaolor; flex: none; }
 .pulse-dot::after {
   content: ""; position: absolute; inset: -3px; border-radius: 50%;
-  border: 1px solid currentColor; opacity: 0;
+  border: 1px solid currentaolor; opacity: 0;
   animation: dotPulse 2.4s var(--ease-out) infinite;
 }
 @keyframes dotPulse {
@@ -528,7 +528,7 @@ mark.hit { background: var(--red-soft); color: inherit; border-radius: 2px; padd
   display: inline-flex; align-items: center; gap: 5px;
   font-size: 11.5px; font-weight: 500; white-space: nowrap;
 }
-.src-badge::before { content: ""; width: 6px; height: 6px; border-radius: 1px; background: currentColor; flex: none; }
+.src-badge::before { content: ""; width: 6px; height: 6px; border-radius: 1px; background: currentaolor; flex: none; }
 .src-badge.manual { color: var(--ochre); }
 .src-badge.auto { color: var(--blue); }
 .src-badge.custom { color: var(--jade); }

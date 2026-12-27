@@ -1,4 +1,4 @@
-# 译屿 · 一键把 Capy 桌面端变成简体中文
+# Capy CN · 一键把 Capy 桌面端变成简体中文
 
 ![概览](docs/screenshots/01-概览.png)
 

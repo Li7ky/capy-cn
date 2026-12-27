@@ -1,7 +1,7 @@
 [package]
-name = "yiyu"
-version = "2.0.0"
-description = "译屿 · Capy 桌面端简体中文工具（Tauri / WebView2 版）"
+name = "capy-cn"
+version = "3.0.0"
+description = "Capy CN · Capy 桌面端简体中文工具（Tauri / WebView2 版）"
 edition = "2021"
 rust-version = "1.77.2"
 license = "MIT"

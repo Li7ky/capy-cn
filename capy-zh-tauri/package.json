@@ -1,8 +1,8 @@
 {
-  "name": "yiyu",
-  "productName": "译屿",
-  "version": "2.0.0",
-  "description": "译屿 · Capy 桌面端简体中文工具（Tauri 2 / WebView2 版）",
+  "name": "capy-cn",
+  "productName": "Capy CN",
+  "version": "3.0.0",
+  "description": "Capy CN · Capy 桌面端简体中文工具（Tauri 2 / WebView2 版）",
   "license": "MIT",
   "private": true,
   "scripts": {

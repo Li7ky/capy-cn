@@ -232,6 +232,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "capy-cn"
+version = "3.0.0"
+dependencies = [
+ "chrono",
+ "regex",
+ "rfd",
+ "serde",
+ "serde_json",
+ "sha2 0.10.9",
+ "tauri",
+ "tauri-build",
+]
+
+[[package]]
 name = "cargo-platform"
 version = "0.3.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -4064,20 +4078,6 @@ dependencies = [
  "libc",
  "once_cell",
  "pkg-config",
-]
-
-[[package]]
-name = "yiyu"
-version = "2.0.0"
-dependencies = [
- "chrono",
- "regex",
- "rfd",
- "serde",
- "serde_json",
- "sha2 0.10.9",
- "tauri",
- "tauri-build",
 ]
 
 [[package]]

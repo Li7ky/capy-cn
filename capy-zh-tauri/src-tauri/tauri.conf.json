@@ -1,8 +1,8 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "译屿",
-  "version": "2.0.0",
-  "identifier": "yiyu-studio",
+  "productName": "Capy CN",
+  "version": "3.0.0",
+  "identifier": "capy-cn-studio",
   "build": {
     "frontendDist": "../src"
   },
@@ -11,7 +11,7 @@
     "windows": [
       {
         "label": "main",
-        "title": "译屿",
+        "title": "Capy CN",
         "width": 1180,
         "height": 780,
         "minWidth": 1000,
