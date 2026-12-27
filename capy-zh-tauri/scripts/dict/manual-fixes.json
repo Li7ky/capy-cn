@@ -518,5 +518,10 @@
   "Made by": "作者：",
   "Light and dark": "浅色与深色",
   "Available in every project, or only in one": "在所有项目中可用，或仅在某个项目中可用",
-  "Live": "实时"
+  "Live": "实时",
+  "Refills": "补充额度",
+  "GitHub login": "GitHub 登录",
+  "Color: Unknown color": "颜色：未知颜色",
+  "Color: Unknown color model": "颜色：未知颜色型号",
+  "The DeepSeek V4.1 Flash and GLM-5.3-Flash models that Gravity serves free with ads appear in the model picker, and runs on them are admitted": "Gravity 以广告免费提供的 DeepSeek V4.1 Flash 与 GLM-5.3-Flash 模型会出现在模型选择器中，在其上运行的任务可正常提交"
 }
