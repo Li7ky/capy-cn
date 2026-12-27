@@ -45,7 +45,7 @@ Capy 没有内置中文（只带 `en-US` 语言包，界面层无 i18n 框架）
 
 ## 致谢
 
-本项目站在开源社区的肩膀上，特别感谢以下项目的参考与词条贡献（均为 MIT 协议）：
+本项目基于以下开源项目而来，感谢以下项目的参考与贡献（均为 MIT 协议）：
 
 - [zoey7637/capy-zh-cn](https://github.com/zoey7637/capy-zh-cn) —— 0.14.x 版本界面词条的主要来源；其中 1,781 条英文原文经逐条校验真实存在于 Capy 0.14.1 安装包后导入本词典，并按本项目术语规范归一
 - [ThanatosXingYu/capy-desktop-chinese](https://github.com/ThanatosXingYu/capy-desktop-chinese) —— 运行时跳过选择器（代码块 / 终端 / Markdown 内部 / 会话引用）与标题分段翻译思路
