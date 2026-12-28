@@ -21,6 +21,7 @@
     status: () => invoke('status'),
     logs: () => invoke('logs'),
     openFolder: (which) => invoke('open_folder', { which }),
+    openUrl: (url) => invoke('open_url', { url }),
     launchCapy: () => invoke('launch_capy'),
     quitCapy: () => invoke('quit_capy'),
     getSettings: () => invoke('get_settings'),

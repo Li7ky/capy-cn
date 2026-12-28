@@ -32,6 +32,8 @@
     <symbol id="i-layers" viewBox="0 0 24 24"><path d="m12 3 9 5-9 5-9-5z"/><path d="m3 13 9 5 9-5"/></symbol>
     <symbol id="i-upload" viewBox="0 0 24 24"><path d="M12 16V4"/><path d="m7 9 5-5 5 5"/><path d="M4 15v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3"/></symbol>
     <symbol id="i-download" viewBox="0 0 24 24"><path d="M12 4v12"/><path d="m7 11 5 5 5-5"/><path d="M4 15v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3"/></symbol>
+    <symbol id="i-star" viewBox="0 0 24 24"><path d="M12 2.6l2.9 5.9 6.5.95-4.7 4.58 1.11 6.47L12 17.44 6.19 20.5 7.3 14.03 2.6 9.45l6.5-.95z"/></symbol>
+    <symbol id="i-github" viewBox="0 0 24 24"><path d="M12 .297c-6.63 0-12 5.373-12 12 0 5.303 3.438 9.8 8.205 11.385.6.113.82-.258.82-.577 0-.285-.01-1.04-.015-2.04-3.338.724-4.042-1.61-4.042-1.61C4.422 18.07 3.633 17.7 3.633 17.7c-1.087-.744.084-.729.084-.729 1.205.084 1.838 1.236 1.838 1.236 1.07 1.835 2.809 1.305 3.495.998.108-.776.417-1.305.76-1.605-2.665-.3-5.466-1.332-5.466-5.93 0-1.31.465-2.38 1.235-3.22-.135-.303-.54-1.523.105-3.176 0 0 1.005-.322 3.3 1.23.96-.267 1.98-.399 3-.405 1.02.006 2.04.138 3 .405 2.28-1.552 3.285-1.23 3.285-1.23.645 1.653.24 2.873.12 3.176.765.84 1.23 1.91 1.23 3.22 0 4.61-2.805 5.625-5.475 5.92.42.36.81 1.096.81 2.22 0 1.606-.015 2.896-.015 3.286 0 .315.21.69.825.57C20.565 22.092 24 17.592 24 12.297c0-6.627-5.373-12-12-12"/></symbol>
   </svg>
 
   <div class="drag-strip" data-tauri-drag-region></div>
@@ -60,15 +62,26 @@
 
       <div class="masthead-right">
         <span class="pill" id="statusPill">检测中…</span>
+        <button class="gh-btn" id="btnGithubStarTop" type="button" data-open-repo title="如果好用，欢迎在 GitHub 给个 Star ⭐" aria-label="在 GitHub 上给 Capy CN 点 Star"><svg class="ic ic-fill"><use href="#i-star"/></svg><span>Star</span></button>
         <button class="icon-btn" id="btnRefresh" title="刷新状态" aria-label="刷新状态"><svg class="ic"><use href="#i-refresh"/></svg></button>
       </div>
     </header>
+
 
     <main class="main">
       <header class="page-head">
         <div class="page-head-text">
           <h1 id="pageTitle">概览</h1>
           <p id="pageSub">让 Capy 桌面端说中文</p>
+        </div>
+        <div class="pn" id="starNote" role="group" aria-label="支持 Capy CN">
+          <button class="pn-main" id="btnStarNote" type="button" data-open-repo title="在浏览器中打开 GitHub 仓库" aria-label="在 GitHub 上给 Capy CN 点 Star">
+            <svg class="pn-star" viewBox="0 0 44 44" aria-hidden="true"><path class="echo" d="M20.43 5.94 L26.28 16.27 L37.18 15.71 L29.57 24.5 L32.89 35.97 L23.29 29.62 L13.17 36.37 L16.55 25.27 L7.19 18.05 L18.07 17.28 L20.55 5.38"/><path class="ink" d="M19.38 5.48 L25.38 16.88 L37.72 16.38 L29.24 24.43 L33.14 35.94 L22.65 30.27 L13.33 37.11 L15.32 26.06 L6.17 19.35 L17.28 17.59 L19.68 3.78"/></svg>
+            <span class="pn-text">
+              <span class="pn-line">如果好用，去 GitHub <span class="pn-em">点一颗星<svg class="pn-underline" viewBox="0 0 84 8" preserveAspectRatio="none" aria-hidden="true"><path d="M2 5.4C16 2.8 30 6.6 46 4.2S72 5.8 82 3.6"/></svg></span></span>
+            </span>
+          </button>
+          <button class="pn-close" id="btnStarDismiss" type="button" title="不再显示" aria-label="不再显示 Star 提示"><svg class="ic"><use href="#i-x"/></svg></button>
         </div>
         <div class="stamp-wrap">
           <div class="ring" id="statusRing"><span id="stampText">检测中</span></div>
@@ -145,6 +158,7 @@
               <div class="log-list" id="logList"><div class="log-empty">暂无操作记录</div></div>
             </section>
           </div>
+
         </section>
 
         <!-- ============ 词典管理 ============ -->
@@ -241,7 +255,7 @@
             <div class="kv-row"><span>原版备份目录</span><code id="backupDirText">—</code><span class="kv-actions"><button class="btn btn-sm btn-ghost" data-copy="backup">复制</button><button class="btn btn-sm btn-ghost" data-open="backup">打开</button></span></div>
             <div class="kv-row"><span>Capy 安装目录</span><code id="capyDirText">—</code><span class="kv-actions"><button class="btn btn-sm btn-ghost" data-copy="capy">复制</button><button class="btn btn-sm btn-ghost" data-open="capy">打开</button></span></div>
             <div class="kv-row"><span>运行日志</span><code id="logDirText">—</code><span class="kv-actions"><button class="btn btn-sm btn-ghost" data-copy="logs">复制</button><button class="btn btn-sm btn-ghost" data-open="logs">打开</button><button class="btn btn-sm btn-ghost" id="btnExportLogs">导出日志</button></span></div>
-            <div class="kv-row"><span>工具版本</span><span class="kv-value" id="toolVersionText">3.0.0</span><span></span></div>
+            <div class="kv-row"><span>工具版本</span><span class="kv-value" id="toolVersionText">3.1.0</span><span></span></div>
             <div class="kv-row"><span>词典版本</span><span class="kv-value" id="dictVersionText">—</span><span></span></div>
           </section>
         </section>
@@ -257,7 +271,8 @@
             <section class="help-item"><h3>常见问题</h3><p>汉化后没有变化？请完全退出 Capy（含托盘图标）再重新打开。词典为什么这么大？包含约 9200 条内置词条与近 300 条动态匹配规则，核心界面为人工精校，其余为机器翻译后经术语统一。会随 Capy 更新自动更新吗？词典内置于工具，更新工具版本即可获得新词条。</p></section>
           </div>
           <div class="help-footer">
-            <img src="logo.png" alt=""><div><b id="helpToolVersion">Capy CN 3.0.0</b><p>非官方本地化工具，所有处理均在本机完成，支持一键还原</p></div>
+            <img src="logo.png" alt=""><div><b id="helpToolVersion">Capy CN 3.1.0</b><p>非官方本地化工具，所有处理均在本机完成，支持一键还原</p></div>
+            <button class="link-btn help-repo" type="button" data-open-repo title="在浏览器中打开 GitHub 仓库"><svg class="ic ic-fill"><use href="#i-github"/></svg>GitHub 仓库</button>
           </div>
         </section>
       </div>

@@ -12,6 +12,9 @@ const PAGE_META = {
 };
 const SOURCE_LABEL = { manual: '人工精校', auto: '机器翻译', custom: '自定义' };
 const THEME_LABEL = { system: '跟随系统', light: '亮色', dark: '暗色' };
+const REPO_URL = 'https://github.com/Li7ky/capy-cn';
+// v3：Star 引导改版为页眉红笔批注，使用新的偏好键，避免旧版“不再显示”记录隐藏新版批注
+const STAR_DISMISS_KEY = 'capy-star-dismissed-v3';
 
 const state = {
   status: null,
@@ -305,7 +308,7 @@ function renderSettings() {
   $('#capyDirText').textContent = c.dir || '—';
   $('#capyDirText').title = c.dir || '';
   $('#dictVersionText').textContent = `v${d.version}，${Number(d.entries).toLocaleString('zh-CN')} 条词条，${Number(d.rules).toLocaleString('zh-CN')} 条规则`;
-  const toolVer = (s.tool && s.tool.version) || '3.0.0';
+  const toolVer = (s.tool && s.tool.version) || '3.1.0';
   if ($('#toolVersionText')) $('#toolVersionText').textContent = toolVer;
   if ($('#helpToolVersion')) $('#helpToolVersion').textContent = `Capy CN ${toolVer}`;
   if ($('#logDirText')) {
@@ -1151,6 +1154,25 @@ function bind() {
     b.textContent = '已复制';
     setTimeout(() => { b.textContent = old; }, 1200);
   }));
+
+  // GitHub Star 提示：点页眉批注在系统浏览器打开仓库；点 × 后本机不再显示
+  const openRepo = async () => {
+    try {
+      if (api.openUrl) await api.openUrl(REPO_URL);
+      else window.open(REPO_URL, '_blank', 'noopener');
+    } catch (e) { toast(e.message || '打开链接失败', 'error'); }
+  };
+  $$('[data-open-repo]').forEach((b) => b.addEventListener('click', openRepo));
+  const btnStarDismiss = $('#btnStarDismiss');
+  if (btnStarDismiss) btnStarDismiss.addEventListener('click', () => {
+    const note = $('#starNote');
+    if (note) note.hidden = true;
+    try { localStorage.setItem(STAR_DISMISS_KEY, '1'); } catch (e) { /* storage unavailable */ }
+  });
+  let starDismissed = false;
+  try { starDismissed = localStorage.getItem(STAR_DISMISS_KEY) === '1'; } catch (e) { /* storage unavailable */ }
+  const starNote = $('#starNote');
+  if (starNote) starNote.hidden = starDismissed;
 
   api.onProgress((p) => updateProgress(p));
   api.onLog((entry) => pushLog(entry));

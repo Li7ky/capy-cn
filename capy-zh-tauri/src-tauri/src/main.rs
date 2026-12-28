@@ -252,6 +252,45 @@ async fn open_folder(state: State<'_, AppState>, which: Option<String>) -> Resul
     Ok(target.to_string_lossy().to_string())
 }
 
+/// 在系统默认浏览器中打开项目 GitHub 仓库（仅放行本项目地址）。
+#[tauri::command]
+async fn open_url(url: String) -> Result<(), String> {
+    let trimmed = url.trim();
+    if !(trimmed == "https://github.com/Li7ky/capy-cn"
+        || trimmed.starts_with("https://github.com/Li7ky/capy-cn/")
+        || trimmed.starts_with("https://github.com/Li7ky/capy-cn#")
+        || trimmed.starts_with("https://github.com/Li7ky/capy-cn?"))
+    {
+        return Err("不支持的链接".to_string());
+    }
+    // Windows 下用 CREATE_NO_WINDOW 启动 cmd，避免弹出黑色控制台窗口
+    #[cfg(target_os = "windows")]
+    {
+        use std::os::windows::process::CommandExt;
+        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+        Command::new("cmd")
+            .args(["/C", "start", "", trimmed])
+            .creation_flags(CREATE_NO_WINDOW)
+            .spawn()
+            .map_err(|e| format!("打开链接失败：{}", e))?;
+    }
+    #[cfg(target_os = "macos")]
+    {
+        Command::new("open")
+            .arg(trimmed)
+            .spawn()
+            .map_err(|e| format!("打开链接失败：{}", e))?;
+    }
+    #[cfg(all(unix, not(target_os = "macos")))]
+    {
+        Command::new("xdg-open")
+            .arg(trimmed)
+            .spawn()
+            .map_err(|e| format!("打开链接失败：{}", e))?;
+    }
+    Ok(())
+}
+
 #[tauri::command]
 async fn launch_capy(app: AppHandle, state: State<'_, AppState>) -> Result<Value, String> {
     let dir = lock_localizer(&state)
@@ -709,6 +748,7 @@ fn main() {
             status,
             logs,
             open_folder,
+            open_url,
             launch_capy,
             quit_capy,
             get_settings,
